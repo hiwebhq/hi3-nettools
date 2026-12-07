@@ -18,7 +18,8 @@ class Category(str, enum.Enum):
     MAPPING = "mapping"          # fingerprint, vulnscan
     PACKET = "packet"            # forge
     CAPTURE = "capture"          # capture (pcap)
-    MITM = "mitm"                # mitm, dnsspoof
+    MITM = "mitm"                # mitm, dnsspoof, creds
+    EXPLOIT = "exploit"          # msf, bruteforce
     SYSTEM = "system"            # settings, version, update (OTA)
 
 

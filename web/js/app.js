@@ -8,6 +8,7 @@ const CAT_LABELS = {
   packet: "Packet",
   capture: "Capture",
   mitm: "MITM",
+  exploit: "Exploit",
   system: "System",
 };
 const DANGER_DOT = { safe: "safe", active: "active-d", offensive: "offensive" };

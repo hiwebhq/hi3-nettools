@@ -19,6 +19,8 @@ _ENGINES: dict[str, tuple[str, str]] = {
     "scapy": ("py", "scapy"),
     "dnspython": ("py", "dns"),
     "mitmproxy": ("py", "mitmproxy"),
+    "hydra": ("bin", "hydra"),
+    "pymetasploit3": ("py", "pymetasploit3"),
 }
 
 

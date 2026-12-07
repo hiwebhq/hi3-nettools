@@ -25,9 +25,11 @@ is missing):
 | `nmap` | discover, portscan, fingerprint, vulnscan | `brew install nmap` / `apt install nmap` |
 | `tcpdump` | capture | ships with macOS / `apt install tcpdump` |
 | `traceroute` | traceroute | ships with macOS / `apt install traceroute` |
-| `scapy` (py) | forge, mitm, dnsspoof | installed with the engine |
+| `scapy` (py) | forge, mitm, dnsspoof, inventory, creds | installed with the engine |
 | `dnspython` (py) | dns | installed with the engine |
 | `mitmproxy` (py, optional) | mitm proxying | `pip install 'hi3-nettools[mitm]'` |
+| `hydra` | bruteforce | `brew install hydra` / `apt install hydra` |
+| `pymetasploit3` (py, optional) | msf | `pip install 'hi3-nettools[exploit]'` (+ run `msfrpcd`) |
 
 ## Two ways to use it
 
@@ -62,10 +64,18 @@ sudo .venv/bin/nettools serve        # if you'll run forge/capture/mitm/dnsspoof
 
 ## The tools
 
+**netinfo** — the host's own network context: hostname, interfaces, default
+gateway, routes, DNS resolvers, ARP table, and (optionally) the public egress IP.
+Safe. Run it first on a new network.
+
 **ping / traceroute / dns** — classic diagnostics. Safe, no privileges.
 
 **discover** — nmap ping-sweep of a subnet (`-sn`), ARP on the local link. Lists
 live hosts.
+
+**inventory** — ARP-scans a subnet and enriches each host with its MAC vendor
+(OUI) and reverse-DNS hostname → an asset list. `online_vendor` falls back to
+macvendors.com for MACs the local DB misses. Root, local segment.
 
 **portscan** — nmap TCP (`-sT`) or UDP (`-sU`) scan. `ports` takes `1-1024`,
 `80,443`, or `top`; `fast` scans nmap's common ports.
@@ -88,6 +98,27 @@ proxy (mitmproxy) at the flow. **Stop** restores both ARP caches. Root.
 
 **dnsspoof** — while in-path, answers DNS queries matching a glob (e.g.
 `*.example.com`) with a forged A record. Root.
+
+**creds** — sniffs an interface and pulls cleartext credentials, cookies, HTTP
+Basic auth, and login-form fields from live traffic (and FTP USER/PASS). Only
+sees cleartext — run it alongside `mitm`. Root.
+
+**msf** — connects to a running `msfrpcd` to search Metasploit modules and launch
+exploits against a host. Start the daemon (`msfrpcd -P <pw> -S -a 127.0.0.1`) and
+pass the password via the `password` param or `MSF_RPC_PASSWORD`.
+
+```bash
+nettools run msf --action search --query eternalblue --password <pw>
+nettools run msf --action exploit \
+  --module exploit/windows/smb/ms17_010_eternalblue --target 10.0.0.5 --password <pw>
+```
+
+**bruteforce** — THC-hydra against a service. Give a single username or `userlist`
+and a single password or `passlist`.
+
+```bash
+nettools run bruteforce --target 10.0.0.5 --service ssh --username root --passlist rockyou.txt
+```
 
 ## System: settings, version, update
 

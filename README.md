@@ -46,11 +46,13 @@ Each tool is a module registered in one place; the CLI and dashboard are both
 generated from that registry, so adding a tool surfaces it everywhere — in the
 navigation, the CLI, and the help system.
 
-**Discovery & diagnostics** (safe, no special privileges)
+**Discovery & diagnostics** (safe/active)
+- **netinfo** — this host's interfaces, gateway, DNS, routes, ARP, public IP
 - **ping** — reachability + RTT (wraps system `ping`)
 - **traceroute** — hop-by-hop path (wraps `traceroute` / `tracert`)
 - **dns** — forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
 - **discover** — map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
+- **inventory** — ARP scan → IP + MAC + vendor (OUI) + hostname asset list
 - **portscan** — TCP/UDP port scan of a host or range (nmap)
 
 **Mapping & fingerprinting** (active)
@@ -62,6 +64,11 @@ navigation, the CLI, and the help system.
 - **capture** — capture traffic to PCAP (tcpdump / scapy)
 - **mitm** — ARP-spoof interception + HTTP proxy hand-off (scapy + mitmproxy)
 - **dnsspoof** — answer DNS queries with forged records during a MITM
+- **creds** — live dissection of sniffed traffic for cleartext creds/cookies/HTTP
+
+**Exploitation** (active — authorized targets only)
+- **msf** — search Metasploit modules and launch exploits via `msfrpcd`
+- **bruteforce** — online credential testing (SSH/FTP/RDP/…) via THC-hydra
 
 **System**
 - **settings** — view/change engine settings, including the update channel
@@ -153,16 +160,18 @@ source (the tool's `ToolSpec`):
 - **CLI** — `nettools help <module>`, or `nettools help` for the index.
 - **API** — each tool in `GET /api/tools` carries a `doc` field.
 
-## Status — v0.2
+## Status — v0.3
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry → CLI, dashboard, and help all generated from one source
 - ✅ Dependency probing (which engines are installed) surfaced in the UI
 - ✅ FastAPI server: REST jobs + WebSocket live output
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
-- ✅ Discovery, mapping, packet, capture, and MITM tool suites
+- ✅ Discovery, mapping, packet, capture, MITM, and exploitation tool suites
 - ✅ System module: settings, version check, and over-the-air update
 - ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
+- ✅ 19 modules — incl. netinfo, asset inventory (OUI+hostname), Metasploit RPC,
+  credential brute (hydra), and live credential dissection
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 
