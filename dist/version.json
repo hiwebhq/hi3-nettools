@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "0.7.0",
+  "versionCode": 9,
+  "versionName": "0.8.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "00d681f7f5c675a87387b203d05168d2783671e5b1711ee6d50c881ed207cc72",
-  "notes": "New native tools: HTTP probe, TLS certificate inspector, WHOIS, and Wake-on-LAN — all run standalone on-device."
+  "sha256": "9bfb3ec7a9ab385da8fd3129ded6966e532a04f87dbcebecf9db0b5aa20ab29a",
+  "notes": "Modern launcher home: tools are icon tiles grouped by category, with an Advanced section for engine-only tools."
 }

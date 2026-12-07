@@ -133,8 +133,10 @@ need elevated privileges; run those under `sudo` (or grant the capability).
 ## Android app
 
 A native Kotlin/Jetpack Compose app (in `app/`) in the same Hi3 look as the
-dashboard (dark/light/stealth). It lists every module grouped by category, renders
-each tool's parameter form and help, runs jobs, and streams output live. It has
+dashboard (dark/light/stealth). The home screen is a launcher grid of icon tiles
+grouped by category, with the offensive and engine-only tools under an Advanced
+section (tiles that can't run in the current mode are dimmed). Tapping a tile
+opens its parameter form and help, runs the job, and streams output live. It has
 two engine modes, switched in Settings:
 
 ### Standalone mode (no server, fully offline)

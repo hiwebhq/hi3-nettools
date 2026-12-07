@@ -5,20 +5,48 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Construction
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.Https
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -35,7 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,10 +83,39 @@ private val CATEGORY_ORDER = listOf(
     "system" to "System",
 )
 
+/** Categories folded under the "Advanced" divider on the home grid. */
+private val ADVANCED_CATEGORIES = setOf("packet", "capture", "mitm", "exploit")
+
 fun riskColor(danger: String): Color = when (danger) {
     "offensive" -> Risk.offensive
     "active" -> Risk.active
     else -> Risk.safe
+}
+
+/** One icon per tool, so the grid reads like a familiar app launcher. */
+fun toolIcon(id: String): ImageVector = when (id) {
+    "netinfo" -> Icons.Filled.Lan
+    "ping" -> Icons.Filled.Sensors
+    "traceroute" -> Icons.Filled.Route
+    "dns" -> Icons.Filled.Dns
+    "discover" -> Icons.Filled.Radar
+    "portscan" -> Icons.Filled.Scanner
+    "inventory" -> Icons.Filled.Inventory2
+    "fingerprint" -> Icons.Filled.Fingerprint
+    "vulnscan" -> Icons.Filled.BugReport
+    "http" -> Icons.Filled.Http
+    "tls" -> Icons.Filled.Https
+    "whois" -> Icons.Filled.Badge
+    "wol" -> Icons.Filled.PowerSettingsNew
+    "forge" -> Icons.Filled.Construction
+    "capture" -> Icons.Filled.Download
+    "mitm" -> Icons.AutoMirrored.Filled.AltRoute
+    "dnsspoof" -> Icons.Filled.Shuffle
+    "creds" -> Icons.Filled.Password
+    "msf" -> Icons.Filled.Whatshot
+    "bruteforce" -> Icons.Filled.VpnKey
+    "settings", "version", "update" -> Icons.Filled.Settings
+    else -> Icons.Filled.Terminal
 }
 
 @Composable
@@ -64,40 +123,110 @@ fun ToolListScreen(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
     when (val s = vm.load) {
         is NettoolsViewModel.Load.Loading -> Centered { CircularProgressIndicator() }
         is NettoolsViewModel.Load.Error -> ConnectionError(s.message, vm.baseUrl) { vm.refresh() }
-        is NettoolsViewModel.Load.Ready -> ToolList(vm, onOpen)
+        is NettoolsViewModel.Load.Ready -> ToolGrid(vm, onOpen)
     }
 }
 
 @Composable
-private fun ToolList(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
+private fun ToolGrid(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
     val byCat = vm.toolsByCategory()
-    LazyColumn(Modifier.fillMaxSize()) {
-        item { EngineBar(vm) }
+    val fullSpan: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan =
+        { GridItemSpan(maxLineSpan) }
+    var advancedShown = false
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(104.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 28.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = fullSpan) { EngineBar(vm) }
         CATEGORY_ORDER.forEach { (key, label) ->
             val tools = byCat[key].orEmpty()
             if (tools.isNotEmpty()) {
-                item {
-                    Text(
-                        label.uppercase(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
-                    )
+                if (key in ADVANCED_CATEGORIES && !advancedShown) {
+                    advancedShown = true
+                    item(span = fullSpan) { AdvancedDivider() }
                 }
-                items(tools) { tool -> ToolRow(tool, onOpen) }
+                item(span = fullSpan) { CategoryHeader(label) }
+                items(tools, key = { it.id }) { tool -> ToolTile(tool, onOpen) }
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun CategoryHeader(label: String) {
+    Text(
+        label.uppercase(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 11.sp, letterSpacing = 1.5.sp,
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun AdvancedDivider() {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 20.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("ADVANCED", color = MaterialTheme.colorScheme.outline,
+            fontSize = 11.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.width(10.dp))
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+@Composable
+private fun ToolTile(tool: Tool, onOpen: (Tool) -> Unit) {
+    val tint = if (tool.available) riskColor(tool.danger) else MaterialTheme.colorScheme.outline
+    Surface(
+        onClick = { onOpen(tool) },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+            .copy(alpha = if (tool.available) 1f else 0.4f),
+        modifier = Modifier.aspectRatio(1f),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(toolIcon(tool.id), tool.name, tint = tint, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    tool.name,
+                    color = if (tool.available) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.outline,
+                    fontSize = 12.sp, lineHeight = 14.sp,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (tool.needsRoot && tool.available) {
+                Text("root", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp))
+            }
+            if (!tool.available) {
+                Icon(Icons.Filled.CloudOff, "needs network engine",
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(13.dp))
+            }
+        }
     }
 }
 
 @Composable
 private fun EngineBar(vm: NettoolsViewModel) {
     var expanded by remember { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+    ) {
         Column(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp, 8.dp),
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp, 10.dp),
         ) {
             // One compact line: mode dot · label · version. Tap to expand details.
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +242,7 @@ private fun EngineBar(vm: NettoolsViewModel) {
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    if (expanded) Icons.Default.KeyboardArrowDown
+                    if (expanded) Icons.Filled.KeyboardArrowDown
                     else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = if (expanded) "Hide details" else "Show details",
                     tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
@@ -134,49 +263,6 @@ private fun EngineBar(vm: NettoolsViewModel) {
                         color = MaterialTheme.colorScheme.outline)
             }
         }
-    }
-}
-
-@Composable
-private fun ToolRow(tool: Tool, onOpen: (Tool) -> Unit) {
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = tool.available) { onOpen(tool) }
-                .padding(16.dp, 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(8.dp).clip(CircleShape)
-                    .then(Modifier),
-            ) { Surface(color = riskColor(tool.danger), modifier = Modifier.fillMaxSize()) {} }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        tool.name,
-                        color = if (tool.available) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.outline,
-                        fontSize = 15.sp,
-                    )
-                    if (tool.needsRoot) {
-                        Spacer(Modifier.width(6.dp))
-                        Text("root", fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
-                    }
-                }
-                Text(
-                    tool.summary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                if (!tool.available) {
-                    Text("needs ${tool.missing.joinToString(", ")}",
-                        color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                }
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 0.5.dp)
     }
 }
 
