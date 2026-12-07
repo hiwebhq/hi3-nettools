@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hi3-Nettools</title>
+  <link rel="stylesheet" href="css/theme.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⟡</span>
+      <span class="brand-name">Hi3<span class="dim">-Nettools</span></span>
+      <span class="version" id="version"></span>
+    </div>
+    <div class="topbar-actions">
+      <span class="engines" id="engines" title="Installed engines"></span>
+      <div class="theme-switch" role="group" aria-label="Theme">
+        <button data-theme-set="dark" title="Dark">◐</button>
+        <button data-theme-set="light" title="Light">○</button>
+        <button data-theme-set="stealth" title="Stealth">●</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <nav class="sidebar" id="sidebar"><!-- categories + tools injected --></nav>
+
+    <section class="panel">
+      <div class="tool-header">
+        <div>
+          <h1 id="tool-name">Select a tool</h1>
+          <p id="tool-summary" class="summary">Pick a tool from the left to begin.</p>
+        </div>
+        <span id="tool-danger" class="badge"></span>
+      </div>
+
+      <form id="param-form" class="param-form" hidden></form>
+
+      <div class="run-row" id="run-row" hidden>
+        <button id="run-btn" class="btn btn-run">Run</button>
+        <button id="cancel-btn" class="btn btn-cancel" hidden>Stop</button>
+        <span id="job-state" class="job-state"></span>
+      </div>
+
+      <pre id="console" class="console" aria-live="polite"></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Authorized targets only · see <code>docs/USER_GUIDE.md</code> and the project's Legal / ethics note.
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

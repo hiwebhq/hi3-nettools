@@ -1,0 +1,123 @@
+# Hi3-Nettools
+
+A host-based network discovery and penetration toolkit: a **Python engine** that
+orchestrates proven network tools (nmap, scapy, mitmproxy, tcpdump, dnspython),
+driven from a **web dashboard** or a **CLI**. Point it at networks and hosts you
+own or are authorized to test — it discovers, maps, fingerprints, scans for
+vulnerabilities, forges packets, and runs interception tooling, all from the box
+it runs on.
+
+Unlike its sibling [Hi3-Hackflip](../hi3-hackflip) — an ESP32 + phone rig for
+*wireless/RF* work — Hi3-Nettools has no separate hardware. The tools run on the
+host that already has the network: your laptop, a pentest VM, or a drop box.
+
+This is an original, clean-room project. It shares no code or branding with any
+other product — only the general idea of a network-analysis toolkit (the
+category nmap front-ends, cSploit, and bettercap live in).
+
+```
+┌──────────────┐   HTTP + WebSocket   ┌──────────────────┐   subprocess / lib   ┌───────────────┐
+│ Web dashboard│ <─────────────────>  │  Nettools engine │ <──────────────────> │ nmap · scapy  │
+│   /  CLI     │   jobs · live output │   (FastAPI)      │   streamed stdout    │ mitmproxy ... │
+└──────────────┘                      └──────────────────┘                      └───────────────┘
+```
+
+## Layout
+
+| Path | What |
+|------|------|
+| `engine/`  | Python package `hi3_nettools` — tool modules, async job runner, FastAPI server, CLI |
+| `web/`     | Single-page dashboard (Hi3 visual identity: ink-dark / light / stealth-red) |
+| `docs/`    | `API.md` — the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
+
+## Tool suite — v0.1
+
+Each tool is a module registered in one place; the CLI and dashboard are both
+generated from that registry, so adding a tool surfaces it everywhere.
+
+**Discovery & diagnostics** (safe, no special privileges)
+- ✅ **ping** — reachability + RTT (wraps system `ping`)
+- ✅ **traceroute** — hop-by-hop path (wraps `traceroute` / `tracert`)
+- ✅ **dns** — forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
+- ✅ **discover** — map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
+- ✅ **portscan** — TCP/UDP port scan of a host or range (nmap)
+
+**Mapping & fingerprinting** (active)
+- ✅ **fingerprint** — OS + service/version detection (nmap `-O -sV`)
+- ✅ **vulnscan** — known-vuln checks via nmap NSE `vuln` category
+
+**Offensive / testing** (active — authorized targets only)
+- ✅ **forge** — craft & send TCP/UDP/ICMP packets (scapy)
+- ✅ **capture** — capture traffic to PCAP (tcpdump / scapy)
+- ✅ **mitm** — ARP-spoof interception + HTTP proxy (scapy + mitmproxy)
+- ✅ **dnsspoof** — answer DNS queries with forged records during a MITM
+
+> All tools ship in a single build. There is no attack/recon gate — this is an
+> internal, authorized testing tool. See **Legal / ethics** below.
+
+## Install
+
+Python 3.10+. External engines are optional per-tool; the dashboard shows which
+are present and greys out tools whose engine is missing.
+
+```bash
+cd hi3-nettools
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ./engine            # installs the `nettools` command
+# System engines (install what you need):
+#   macOS:  brew install nmap
+#   Debian: sudo apt install nmap tcpdump traceroute
+```
+
+`scapy` and `mitmproxy` come in as Python deps; `nmap`, `tcpdump`, `traceroute`,
+`ping` are system binaries the engine shells out to.
+
+## Run
+
+**Web dashboard**
+
+```bash
+nettools serve                     # http://127.0.0.1:8787
+nettools serve --host 0.0.0.0 --port 8787
+```
+
+**CLI**
+
+```bash
+nettools list                      # all tools, categories, and engine status
+nettools run ping --target 1.1.1.1
+nettools run discover --cidr 192.168.1.0/24
+nettools run portscan --target 192.168.1.10 --ports 1-1024
+nettools run fingerprint --target 192.168.1.10
+```
+
+Tools that send raw packets or sniff (`forge`, `capture`, `mitm`, `dnsspoof`)
+need elevated privileges — run those under `sudo` (or grant the capability).
+
+## Status — v0.1
+
+- ✅ Async job runner with live line-streaming (subprocess + Python tools)
+- ✅ Tool registry → CLI and dashboard auto-generated from one source
+- ✅ Dependency probing (which engines are installed) surfaced in the UI
+- ✅ FastAPI server: REST jobs + WebSocket live output
+- ✅ Dashboard: category nav, per-tool param forms, live console, 3 themes
+- ✅ Five discovery/diagnostic tools wired end-to-end
+- ✅ Fingerprint, vulnscan, forge, capture, mitm, dnsspoof modules
+- 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
+  credential/session capture dissectors, scheduled scans, result diffing
+
+See `docs/API.md` for the API and `docs/USER_GUIDE.md` for the manual.
+
+## License
+
+GPL-3.0-or-later (see `LICENSE`) — consistent with the GPL tooling the engine
+orchestrates (nmap, scapy).
+
+## Legal / ethics
+
+Scanning, fingerprinting, packet injection, and traffic interception against
+systems you do not own or lack **explicit written authorization** to test is
+illegal in most jurisdictions. Hi3-Nettools is built for authorized penetration
+testing and your own infrastructure. You are responsible for staying within the
+scope of your engagement and the law. The offensive tools exist because the job
+needs them — that is not permission to point them anywhere.

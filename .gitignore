@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Nettools runtime output
+captures/
+*.pcap
+*.pcapng
+sessions/
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

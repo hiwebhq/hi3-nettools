@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hi3-nettools"
+version = "0.1.0"
+description = "Hi3-Nettools — host-based network discovery and penetration toolkit"
+readme = "../README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "Hi3" }]
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "dnspython>=2.6",
+    "scapy>=2.5",
+    # mitmproxy is optional and heavy; install the `mitm` extra to pull it in.
+]
+
+[project.optional-dependencies]
+mitm = ["mitmproxy>=10.0"]
+
+[project.scripts]
+nettools = "hi3_nettools.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["hi3_nettools*"]
