@@ -12,6 +12,16 @@ captures/
 *.pcapng
 sessions/
 
+# Android / Gradle
+app/.gradle/
+app/build/
+app/app/build/
+app/local.properties
+app/.idea/
+app/captures/
+*.apk
+*.aab
+
 # OS / editor
 .DS_Store
 *.swp

@@ -1,0 +1,87 @@
+package com.hi3.nettools.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.hi3.nettools.model.Tool
+import com.hi3.nettools.ui.screens.SettingsScreen
+import com.hi3.nettools.ui.screens.ToolDetailScreen
+import com.hi3.nettools.ui.screens.ToolListScreen
+
+private sealed interface Screen {
+    data object Home : Screen
+    data class Detail(val tool: Tool) : Screen
+    data object Settings : Screen
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NettoolsApp(vm: NettoolsViewModel) {
+    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                navigationIcon = {
+                    if (screen !is Screen.Home) {
+                        IconButton(onClick = { screen = Screen.Home }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
+                title = {
+                    Text(
+                        buildBrand(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Default,
+                        fontSize = 18.sp,
+                    )
+                },
+                actions = {
+                    if (screen is Screen.Home) {
+                        IconButton(onClick = { vm.refresh() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reload")
+                        }
+                        IconButton(onClick = { screen = Screen.Settings }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when (val s = screen) {
+                is Screen.Home -> ToolListScreen(vm, onOpen = { screen = Screen.Detail(it) })
+                is Screen.Detail -> ToolDetailScreen(vm, s.tool)
+                is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
+            }
+        }
+    }
+}
+
+private fun buildBrand() = "Hi3-Nettools"

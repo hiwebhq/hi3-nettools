@@ -1,24 +1,27 @@
 # Hi3-Nettools
 
-A host-based network discovery and penetration toolkit: a **Python engine** that
+A network discovery and penetration toolkit: a **Python engine** that
 orchestrates proven network tools (nmap, scapy, mitmproxy, tcpdump, dnspython),
-driven from a **web dashboard** or a **CLI**. Point it at networks and hosts you
-own or are authorized to test — it discovers, maps, fingerprints, scans for
-vulnerabilities, forges packets, and runs interception tooling, all from the box
-it runs on.
+driven from a **web dashboard**, a **native Android app**, or a **CLI**. Point it
+at networks and hosts you own or are authorized to test — it discovers, maps,
+fingerprints, scans for vulnerabilities, forges packets, and runs interception
+tooling.
 
-The tools run on the host that already has the network: your laptop, a pentest
-VM, or a drop box. There is no separate hardware.
+The engine runs wherever has the network — your laptop, a pentest VM, a drop box,
+or **in Termux on an Android phone**. The Android app is a native client of the
+engine's API, so with the engine in Termux on the same device you get a
+self-contained, on-device Android toolkit.
 
 This is an original, clean-room project. It shares no code or branding with any
 other product — only the general idea of a network-analysis toolkit (the
 category nmap front-ends, cSploit, and bettercap live in).
 
 ```
-┌──────────────┐   HTTP + WebSocket   ┌──────────────────┐   subprocess / lib   ┌───────────────┐
-│ Web dashboard│ <─────────────────>  │  Nettools engine │ <──────────────────> │ nmap · scapy  │
-│   /  CLI     │   jobs · live output │   (FastAPI)      │   streamed stdout    │ mitmproxy ... │
-└──────────────┘                      └──────────────────┘                      └───────────────┘
+┌────────────────┐   HTTP + WebSocket   ┌──────────────────┐   subprocess / lib   ┌───────────────┐
+│ Web · Android  │ <─────────────────>  │  Nettools engine │ <──────────────────> │ nmap · scapy  │
+│     · CLI      │   jobs · live output │   (FastAPI)      │   streamed stdout    │ mitmproxy ... │
+└────────────────┘                      └──────────────────┘                      └───────────────┘
+      clients                      engine (laptop / VM / drop box / Termux)         orchestrated
 ```
 
 ## Screenshots
@@ -38,6 +41,7 @@ The dashboard, with the inline help panel open and the three built-in themes
 |------|------|
 | `engine/`  | Python package `hi3_nettools` — tool modules, async job runner, FastAPI server, CLI |
 | `web/`     | Single-page dashboard (ink-dark / light / stealth-red themes) with built-in help |
+| `app/`     | Native Android app (Kotlin + Jetpack Compose) — a client of the engine's API |
 | `docs/`    | `API.md` — the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
 
 ## Tool suite
@@ -122,6 +126,43 @@ nettools run fingerprint --target 192.168.1.10
 Tools that send raw packets or sniff (`forge`, `capture`, `mitm`, `dnsspoof`)
 need elevated privileges — run those under `sudo` (or grant the capability).
 
+## Android app
+
+A native Kotlin/Jetpack Compose app (in `app/`) that drives the engine over its
+REST + WebSocket API, in the same Hi3 look as the dashboard (dark/light/stealth).
+It lists every module grouped by category, renders each tool's parameter form and
+help, runs jobs, and streams output live. It is a thin client — all 19 modules,
+the help text, and OTA come from the engine.
+
+**Self-contained, on-device (recommended):** run the engine in **Termux** on the
+phone and point the app at `http://127.0.0.1:8787`.
+
+```bash
+# In Termux on the phone:
+pkg install python nmap tcpdump
+pip install -e /path/to/hi3-nettools/engine
+nettools serve           # engine now listening on 127.0.0.1:8787
+```
+
+Then open the app → it connects to the local engine. For tools that need raw
+sockets (scapy/tcpdump), Termux must have the capability (typically a rooted
+device), exactly as on any host.
+
+**Remote engine:** run `nettools serve --host 0.0.0.0` on your pentest box and set
+the engine URL in the app's **Settings** to `http://<box-ip>:8787`.
+
+**Build the app** (needs JDK 17 + Android SDK with `platforms;android-35`):
+
+```bash
+cd app
+echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
+./gradlew assembleDebug      # -> app/app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug       # to a connected device/emulator
+```
+
+The debug build is verified compiling (AGP 8.7.3 / Gradle 8.11.1 / Compose BOM
+2024.12.01). Point the app at an engine in Settings on first launch.
+
 ## Updating over the air
 
 Hi3-Nettools can update itself. Check and apply from the CLI or the **System →
@@ -160,7 +201,7 @@ source (the tool's `ToolSpec`):
 - **CLI** — `nettools help <module>`, or `nettools help` for the index.
 - **API** — each tool in `GET /api/tools` carries a `doc` field.
 
-## Status — v0.3
+## Status — v0.4
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry → CLI, dashboard, and help all generated from one source
@@ -172,6 +213,8 @@ source (the tool's `ToolSpec`):
 - ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
 - ✅ 19 modules — incl. netinfo, asset inventory (OUI+hostname), Metasploit RPC,
   credential brute (hydra), and live credential dissection
+- ✅ Native Android app (Kotlin/Compose) — client of the engine's API; runs the
+  engine in Termux on-device for a self-contained toolkit (debug build verified)
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 

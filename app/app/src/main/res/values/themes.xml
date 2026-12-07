@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window/splash theme. Colors come from MaterialTheme in Compose; this
+         just sets a dark window background so there's no white flash on launch. -->
+    <style name="Theme.Hi3Nettools" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+    </style>
+</resources>
