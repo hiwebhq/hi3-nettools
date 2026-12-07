@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -16,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,7 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -259,11 +266,18 @@ private fun TerminalView(
 ) {
     var command by remember { mutableStateOf("") }
     val vScroll = rememberScrollState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
 
     // Follow the tail as new output arrives.
     LaunchedEffect(output) { vScroll.scrollTo(vScroll.maxValue) }
 
-    Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // navigationBarsPadding keeps the input off the system nav bar; imePadding
+    // lifts it to sit directly above the soft keyboard when it opens.
+    Column(
+        Modifier.fillMaxSize().padding(10.dp).navigationBarsPadding().imePadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         // Status + disconnect / reconnect.
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -299,13 +313,23 @@ private fun TerminalView(
         }
 
         if (connected) {
-            // Control keys.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            var kbShown by remember { mutableStateOf(false) }
+            // Control keys, plus a keyboard toggle so you can hide the keyboard to
+            // scroll back through history and bring it back with one tap.
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CtrlChip("Ctrl-C") { onCtrl(3) }
                 CtrlChip("Ctrl-D") { onCtrl(4) }
                 CtrlChip("Tab") { onCtrl(9) }
                 CtrlChip("Esc") { onCtrl(27) }
                 CtrlChip("↑") { onCtrl(27); onCtrl('['.code); onCtrl('A'.code) }
+                IconButton(onClick = {
+                    if (kbShown) { keyboard?.hide(); kbShown = false }
+                    else { focusRequester.requestFocus(); keyboard?.show(); kbShown = true }
+                }) {
+                    Icon(if (kbShown) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard,
+                        contentDescription = "Toggle keyboard")
+                }
             }
             // Command input.
             Row(verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +344,7 @@ private fun TerminalView(
                     keyboardActions = KeyboardActions(onSend = {
                         onSend(command); command = ""
                     }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 )
                 IconButton(onClick = { onSend(command); command = "" }) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")

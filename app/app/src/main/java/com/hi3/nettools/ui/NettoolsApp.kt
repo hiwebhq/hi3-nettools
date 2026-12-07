@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,7 +87,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        // consumeWindowInsets lets inner screens use imePadding/navigationBarsPadding
+        // (the SSH terminal) without double-counting what the Scaffold already applied.
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when (val s = screen) {
                 is Screen.Home -> ToolListScreen(vm, onOpen = { tool ->
                     // The SSH terminal is interactive, so it gets its own screen

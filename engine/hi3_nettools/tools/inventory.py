@@ -12,6 +12,7 @@ import urllib.request
 from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
+from ..devid import guess_device_type
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
 
 
@@ -68,15 +69,18 @@ class Inventory(NetTool):
             return
 
         hosts = []
-        yield Event.line(f"{'IP':<16} {'MAC':<18} {'VENDOR':<24} HOSTNAME")
+        yield Event.line(f"{'IP':<16} {'MAC':<18} {'VENDOR':<22} {'TYPE':<18} HOSTNAME")
         for _, rcv in ans:
             ip, mac = rcv.psrc, rcv.hwsrc
             vendor = _vendor_local(conf, mac) or ""
             if not vendor and p["online_vendor"]:
                 vendor = await run_blocking(_vendor_online, mac)
             hostname = await run_blocking(_reverse_dns, ip)
-            yield Event.line(f"{ip:<16} {mac:<18} {(vendor or '?'):<24} {hostname or ''}")
-            hosts.append({"ip": ip, "mac": mac, "vendor": vendor, "hostname": hostname})
+            dtype = guess_device_type(vendor=vendor, hostname=hostname)
+            yield Event.line(
+                f"{ip:<16} {mac:<18} {(vendor or '?'):<22} {(dtype or '-'):<18} {hostname or ''}")
+            hosts.append({"ip": ip, "mac": mac, "vendor": vendor,
+                          "type": dtype, "hostname": hostname})
 
         yield Event.result({"hosts": hosts}, text=f"{len(hosts)} host(s)")
 

@@ -13,7 +13,7 @@ The Android app has two engine modes:
 - **Standalone** runs the core tools natively on the phone, with no server, no
   internet, and no root. This is the "in your pocket" mode, for working on an
   isolated or private network.
-- **Network engine** drives the full Python engine (all 25 modules) over its API.
+- **Network engine** drives the full Python engine (all 30 modules) over its API.
   The engine runs wherever has the network: on the phone in Termux, a laptop, a
   pentest VM, or a drop box.
 
@@ -86,10 +86,15 @@ navigation, the CLI, and the help system.
 - `traceroute`: hop-by-hop path (wraps `traceroute` / `tracert`)
 - `dns`: forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
 - `discover`: map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
-- `inventory`: ARP scan into IP + MAC + vendor (OUI) + hostname asset list
+- `inventory`: ARP scan into IP + MAC + vendor (OUI) + device-type + hostname asset list
+- `services`: find devices by what they advertise over mDNS/Bonjour and SSDP/UPnP (AirPlay, Chromecast, printers, NAS, routers), with a device-type guess
+- `netwatch`: watch a subnet over time and report each host that joins or leaves
+- `wifi`: scan nearby Wi-Fi networks (SSID, signal, channel, security)
 - `portscan`: TCP/UDP port scan of a host or range (nmap)
 - `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
 - `wol`: wake a host with a Wake-on-LAN magic packet
+- `speedtest`: measure internet latency, download, and upload (Cloudflare endpoints)
+- `inetcheck`: connectivity, public IP, ISP/ASN, and latency to major resolvers
 
 **Mapping & fingerprinting** (active)
 - `fingerprint`: OS + service/version detection (nmap `-O -sV`)
@@ -182,18 +187,20 @@ standalone, without root:
 
 > `netinfo` · `ping` · `dns` (built-in resolver client) · `portscan` (TCP
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
-> banners) · `inventory`\* · `http` · `tls` · `whois` · `wol` · `ssh` (interactive
-> terminal)
+> banners) · `inventory`\* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
+> `speedtest` · `inetcheck` · `http` · `tls` · `whois` · `wol` · `ssh`
+> (interactive terminal)
 
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
-MAC/vendor depends on `/proc/net/arp` access. The raw-packet and heavy-engine
+MAC/vendor depends on `/proc/net/arp` access; `wifi` needs location permission
+and `services` depends on the network passing multicast. The raw-packet and heavy-engine
 modules (`forge`, `capture`, `mitm`, `dnsspoof`, `creds`, `vulnscan`, `msf`,
 `bruteforce`) can't run unprivileged on-device; they appear in the list but are
 marked "needs network engine." That's an Android constraint (raw sockets and
 pcap need root; nmap/Metasploit/hydra are external engines), not a missing
 feature.
 
-### Network engine mode (all 25 modules)
+### Network engine mode (all 30 modules)
 
 Drives the Python engine over its REST + WebSocket API: the full offensive/root
 toolkit. The engine runs either on the phone or on a host.
@@ -288,7 +295,7 @@ tool's `ToolSpec`):
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
 - ✅ Two engine modes switched in Settings: Standalone (14 tools running natively
-  on-device, no server, no root, fully offline) and Network engine (all 25 modules
+  on-device, no server, no root, fully offline) and Network engine (all 30 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
   discover, traceroute, fingerprint, inventory, http, tls, whois, wol, AI assess,
@@ -300,8 +307,9 @@ tool's `ToolSpec`):
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
 - ✅ System module: settings, version check, and over-the-air update
 - ✅ Online help on every module (app, CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
-- ✅ 25 modules, including netinfo, asset inventory (OUI+hostname), HTTP/TLS probes,
-  WHOIS, Wake-on-LAN, Metasploit RPC, credential brute (hydra), and credential dissection
+- ✅ 30 modules, including netinfo, asset inventory (OUI+hostname+device-type), service
+  discovery (mDNS/SSDP), Wi-Fi scan, network watch, speed test, internet check, HTTP/TLS
+  probes, WHOIS, Wake-on-LAN, Metasploit RPC, credential brute (hydra), and credential dissection
 - ✅ AI Assess: hands scan output to Claude for a plain-English risk read (summary,
   prioritised risks, remediation, or report), in both engines; needs an Anthropic API key
 - ✅ SSH terminal: a live interactive shell on the Android device itself (JSch,

@@ -29,8 +29,13 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Construction
+import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Https
@@ -56,6 +61,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,18 +71,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.model.Tool
+import com.hi3.nettools.net.NetworkContext
 import com.hi3.nettools.ui.NettoolsViewModel
 import com.hi3.nettools.ui.theme.Risk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val CATEGORY_ORDER = listOf(
     "discovery" to "Discovery",
     "mapping" to "Mapping",
+    "diagnostics" to "Diagnostics",
     "analysis" to "Analysis",
     "shell" to "Shell",
     "packet" to "Packet",
@@ -112,6 +125,11 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "wol" -> Icons.Filled.PowerSettingsNew
     "assess" -> Icons.Filled.AutoAwesome
     "ssh" -> Icons.Filled.Terminal
+    "services" -> Icons.Filled.DeviceHub
+    "speedtest" -> Icons.Filled.Speed
+    "inetcheck" -> Icons.Filled.NetworkCheck
+    "netwatch" -> Icons.Filled.Visibility
+    "wifi" -> Icons.Filled.Wifi
     "forge" -> Icons.Filled.Construction
     "capture" -> Icons.Filled.Download
     "mitm" -> Icons.AutoMirrored.Filled.AltRoute
@@ -225,6 +243,15 @@ private fun ToolTile(tool: Tool, onOpen: (Tool) -> Unit) {
 @Composable
 private fun EngineBar(vm: NettoolsViewModel) {
     var expanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val net = remember { NetworkContext.current(context) }
+    // Public IP + ISP, looked up once the bar is expanded (ipinfo.io).
+    var publicId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expanded) {
+        if (expanded && publicId == null) {
+            publicId = withContext(Dispatchers.IO) { fetchPublicIdentity() } ?: "unavailable"
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
@@ -255,6 +282,20 @@ private fun EngineBar(vm: NettoolsViewModel) {
             }
             if (expanded) {
                 Spacer(Modifier.height(6.dp))
+                // Where am I on the network: local IP/subnet + public IP and ISP.
+                net.localIp?.let {
+                    Text("device IP: $it" + (net.subnet?.let { s -> "  ($s)" } ?: ""),
+                        fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurface)
+                }
+                net.gateway?.let {
+                    Text("gateway: $it", fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("public: ${publicId ?: "looking up …"}",
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
                 if (!vm.standalone)
                     Text(vm.baseUrl, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -290,3 +331,15 @@ private fun ConnectionError(message: String, baseUrl: String, onRetry: () -> Uni
 private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { content() }
 }
+
+/** Public IP + ISP/ASN, from ipinfo.io. Returns "ip · org" or null on failure. */
+private fun fetchPublicIdentity(): String? = runCatching {
+    val c = (URL("https://ipinfo.io/json").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
+        setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; hi3-nettools)")
+    }
+    val json = c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+    val ip = json.optString("ip", "")
+    val org = json.optString("org", "")
+    listOf(ip, org).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }
+}.getOrNull()

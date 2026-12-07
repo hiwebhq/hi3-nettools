@@ -29,6 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +66,18 @@ fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
     // The device's current network, for one-tap fills on CIDR/host fields.
     val context = LocalContext.current
     val netSuggest = remember { NetworkContext.current(context) }
+
+    // The Wi-Fi scan tool needs location permission; ask for it when it opens.
+    if (tool.id == "wifi") {
+        val permLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()) { }
+        LaunchedEffect(tool.id) {
+            val granted = context.checkSelfPermission(
+                android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) permLauncher.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(

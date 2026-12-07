@@ -14,8 +14,9 @@ from typing import Any, Optional
 
 class Category(str, enum.Enum):
     """How tools are grouped in the dashboard's left-hand navigation."""
-    DISCOVERY = "discovery"      # ping, traceroute, dns, discover, portscan
+    DISCOVERY = "discovery"      # ping, traceroute, dns, discover, portscan, services, netwatch, wifi
     MAPPING = "mapping"          # fingerprint, vulnscan
+    DIAGNOSTICS = "diagnostics"  # speedtest, inetcheck (internet health)
     ANALYSIS = "analysis"        # assess (AI risk summary)
     PACKET = "packet"            # forge
     CAPTURE = "capture"          # capture (pcap)

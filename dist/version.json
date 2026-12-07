@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "0.11.0",
+  "versionCode": 13,
+  "versionName": "0.12.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "d487d329641027aa763a470a478675b1f8808aee1004cd207c38d2be5ebd053a",
-  "notes": "v0.11.0: CIDR/host fields offer one-tap fills from your current network (this subnet, gateway, my IP). The SSH terminal saves sessions for one-tap reconnect. Tool output is selectable."
+  "sha256": "ffc0f0843801ffcbb793645482d158de82699bb9c7215f7b947fcfaa11d7dcfa",
+  "notes": "v0.12.0: Six new tools inspired by Fing. Service discovery (mDNS/SSDP) names devices on your LAN, Wi-Fi scan, network watch (who joins/leaves), speed test, internet check (public IP + ISP), and device-type on asset inventory. All run natively on the phone in standalone mode. The engine bar now shows your device IP, gateway, public IP, and ISP. The SSH terminal input sits above the keyboard with a show/hide toggle."
 }

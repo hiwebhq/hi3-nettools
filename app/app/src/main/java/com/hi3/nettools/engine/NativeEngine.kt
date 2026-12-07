@@ -1,8 +1,10 @@
 package com.hi3.nettools.engine
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
+import android.net.wifi.WifiManager
 import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.StreamEvent
@@ -15,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -27,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.Socket
 import java.net.URL
@@ -60,6 +64,7 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
+        add(services()); add(speedtest()); add(inetcheck()); add(netwatch()); add(wifi())
         add(assess())
     }.associateBy { it.spec.id }
 
@@ -333,14 +338,198 @@ class NativeEngine(private val context: Context) {
         line("; sweeping ${hosts.size} addresses …")
         val live = sweep(hosts, timeout)
         val arp = readArp().associateBy { it.ip }
-        line("IP\tMAC\tVENDOR\tHOSTNAME")
+        line("IP\tMAC\tVENDOR\tTYPE\tHOSTNAME")
         live.forEach { ip ->
             val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault("")
             val mac = arp[ip]?.mac ?: ""
             val vendor = if (mac.isNotBlank()) ouiVendor(mac) else ""
-            line("$ip\t$mac\t$vendor\t${if (host != ip) host else ""}")
+            val htype = guessDeviceType(vendor = vendor, hostname = if (host != ip) host else "")
+            line("$ip\t$mac\t$vendor\t${htype.ifBlank { "-" }}\t${if (host != ip) host else ""}")
         }
         result("${live.size} host(s)")
+    }
+
+    // ---- device/service discovery, internet health, Wi-Fi (Fing-style) --------
+
+    private fun services() = NativeTool(
+        spec = tool("services", "Service Discovery", "discovery", "active",
+            "Find devices and the services they advertise (mDNS/Bonjour + SSDP/UPnP).",
+            doc = "Discovers devices by what they broadcast about themselves over " +
+                "mDNS/Bonjour (AirPlay, Chromecast, printers, SSH, SMB, HomeKit) and " +
+                "SSDP/UPnP (smart TVs, routers, media servers), with a best-effort " +
+                "device-type guess. Multicast on the local link, no root; what shows up " +
+                "depends on what each device advertises.",
+            params = listOf(p("duration", "int", default = "4", help = "Seconds to listen."))),
+    ) { pr ->
+        val dur = (pr["duration"]?.toIntOrNull() ?: 4).coerceAtLeast(2)
+        line("listening ${dur}s for mDNS + SSDP announcements …")
+        val mdns = collectMdns(dur)
+        val ssdp = collectSsdp(dur)
+        line("")
+        line("=== mDNS / Bonjour ===")
+        if (mdns.instances.isEmpty()) line("; nothing answered (the network may block multicast)")
+        mdns.instances.sorted().forEach { inst ->
+            val kind = guessDeviceType(services = listOf(inst))
+            line("  $inst" + if (kind.isNotBlank()) "   [$kind]" else "")
+        }
+        mdns.addrs.entries.sortedBy { ipKey(it.key) }.forEach { (ip, names) ->
+            line("  $ip  (${names.sorted().joinToString(", ")})")
+        }
+        line("")
+        line("=== SSDP / UPnP ===")
+        if (ssdp.isEmpty()) line("; no UPnP devices answered")
+        ssdp.sortedBy { ipKey(it.ip) }.forEach { d ->
+            val kind = guessDeviceType(services = d.st.toList(), hostname = d.server)
+            line("  ${d.ip}  ${d.server.ifBlank { "(device)" }}" +
+                if (kind.isNotBlank()) "   [$kind]" else "")
+            if (d.location.isNotBlank()) line("      ${d.location}")
+        }
+        result("${mdns.instances.size} mDNS, ${ssdp.size} UPnP")
+    }
+
+    private fun speedtest() = NativeTool(
+        spec = tool("speedtest", "Speed Test", "diagnostics", "safe",
+            "Measure internet latency, download, and upload speed.",
+            doc = "Measures your internet connection: latency, download, and upload in " +
+                "Mbps, using Cloudflare's public speed endpoints. Pick smaller sizes on a " +
+                "slow or metered link. This times the path to Cloudflare's edge, a " +
+                "practical field reading rather than a certified benchmark.",
+            params = listOf(
+                p("down_mb", "int", default = "25", help = "Download sample size in MB."),
+                p("up_mb", "int", default = "10", help = "Upload sample size in MB."),
+                p("pings", "int", default = "5", help = "Latency samples."),
+            )),
+    ) { pr ->
+        val down = (pr["down_mb"]?.toIntOrNull() ?: 25).coerceAtLeast(1) * 1_000_000
+        val up = (pr["up_mb"]?.toIntOrNull() ?: 10).coerceAtLeast(1) * 1_000_000
+        val pings = (pr["pings"]?.toIntOrNull() ?: 5).coerceAtLeast(1)
+        line("measuring latency …")
+        val lat = speedLatency(pings)
+        line("  latency: ${"%.0f".format(lat.first)} ms min, ${"%.0f".format(lat.second)} ms avg")
+        line("measuring download (${down / 1_000_000} MB) …")
+        val d = speedDownload(down)
+        line("  download: ${"%.1f".format(d)} Mbps")
+        line("measuring upload (${up / 1_000_000} MB) …")
+        val u = speedUpload(up)
+        line("  upload: ${"%.1f".format(u)} Mbps")
+        result("${"%.1f".format(d)}↓ / ${"%.1f".format(u)}↑ Mbps, ${"%.0f".format(lat.second)} ms")
+    }
+
+    private fun inetcheck() = NativeTool(
+        spec = tool("inetcheck", "Internet Check", "diagnostics", "safe",
+            "Check connectivity, public IP, ISP/ASN, and latency to major resolvers.",
+            doc = "A quick read on your uplink: whether you can reach the internet, your " +
+                "public IP and the ISP/ASN it belongs to, and round-trip latency to " +
+                "Cloudflare, Google, and Quad9. Good for spotting an outage, a captive " +
+                "portal, or a slow link. Public IP and ISP come from ipinfo.io.",
+            params = listOf(p("timeout", "int", default = "5", help = "Per-target timeout (s)."))),
+    ) { pr ->
+        val timeout = (pr["timeout"]?.toIntOrNull() ?: 5).coerceAtLeast(1) * 1000
+        var reachable = 0
+        line("=== latency / reachability ===")
+        for ((label, host) in listOf(
+            "Cloudflare 1.1.1.1" to "1.1.1.1", "Google 8.8.8.8" to "8.8.8.8",
+            "Quad9 9.9.9.9" to "9.9.9.9")) {
+            val ms = tcpLatency(host, 443, timeout)
+            if (ms == null) line("  $label: unreachable")
+            else { reachable++; line("  $label: ${"%.0f".format(ms)} ms") }
+        }
+        val online = reachable > 0
+        line("")
+        line("internet: ${if (online) "reachable" else "NOT reachable"} ($reachable/3 targets)")
+        if (online) {
+            line("")
+            line("=== public identity ===")
+            val info = publicInfo()
+            if (info == null) line("  public lookup failed")
+            else {
+                line("  public IP: ${info.optString("ip", "?")}")
+                line("  ISP/ASN : ${info.optString("org", "?")}")
+                val loc = listOf("city", "region", "country").mapNotNull {
+                    info.optString(it, "").ifBlank { null } }.joinToString(", ")
+                if (loc.isNotBlank()) line("  location : $loc")
+            }
+        }
+        result(if (online) "online" else "offline")
+    }
+
+    private fun netwatch() = NativeTool(
+        spec = tool("netwatch", "Network Watch", "discovery", "active",
+            "Watch a subnet and alert when devices join or leave.",
+            doc = "Repeatedly sweeps a subnet and reports each change: a host that appears " +
+                "(joined) or stops answering (left). Good for seeing who is on a network over " +
+                "time, or catching a new device the moment it connects. Keeps running until " +
+                "you stop it; the first sweep is the baseline.",
+            params = listOf(
+                p("cidr", required = true, help = "Subnet to watch.", ph = "192.168.1.0/24"),
+                p("interval", "int", default = "30", help = "Seconds between sweeps."),
+                p("timeout_ms", "int", default = "600", help = "Per-host timeout."),
+            )),
+    ) { pr ->
+        val cidr = pr["cidr"].orEmpty()
+        if (cidr.isBlank()) { err("cidr is required"); return@NativeTool }
+        val hosts = runCatching { cidrHosts(cidr, cap = 1024) }.getOrElse {
+            err(it.message ?: "bad CIDR"); return@NativeTool }
+        val interval = (pr["interval"]?.toIntOrNull() ?: 30).coerceAtLeast(5)
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 600
+        line("watching $cidr (${hosts.size} hosts), every ${interval}s. Stop to end.")
+        var known = emptySet<String>()
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val live = sweep(hosts, timeout).toSet()
+            if (first) {
+                live.sortedBy { ipKey(it) }.forEach { line("  baseline: $it") }
+                line("· baseline is ${live.size} host(s)")
+                first = false
+            } else {
+                (live - known).sortedBy { ipKey(it) }.forEach {
+                    line("+ ${nowHms()}  $it joined") }
+                (known - live).sortedBy { ipKey(it) }.forEach {
+                    line("- ${nowHms()}  $it left") }
+                if (live == known) result("no change (${live.size} up)")
+            }
+            known = live
+            delay(interval * 1000L)
+        }
+        @Suppress("UNREACHABLE_CODE") Unit
+    }
+
+    private fun wifi() = NativeTool(
+        spec = tool("wifi", "Wi-Fi Scan", "discovery", "safe",
+            "List nearby Wi-Fi networks: SSID, signal, channel, security.",
+            doc = "Scans for Wi-Fi access points in range and lists each one's SSID, signal " +
+                "(dBm), channel, and security. Native via Android's Wi-Fi scanner. It needs " +
+                "location permission (Android ties Wi-Fi scan results to location) and Wi-Fi " +
+                "on. Handy for spotting rogue APs, channel congestion, and open networks.",
+            params = listOf()),
+    ) { _ ->
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (wm == null) { err("Wi-Fi service unavailable"); return@NativeTool }
+        val fine = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (fine != PackageManager.PERMISSION_GRANTED) {
+            err("location permission not granted. Open this tool's screen to grant it, " +
+                "then run again (Android requires it for Wi-Fi scans)")
+            return@NativeTool
+        }
+        if (!wm.isWifiEnabled) { err("Wi-Fi is off. Turn it on to scan"); return@NativeTool }
+        @Suppress("DEPRECATION") val results = wm.scanResults
+        if (results.isEmpty()) {
+            line("; no scan results (scans are throttled; try again shortly)")
+            result("0"); return@NativeTool
+        }
+        line("SSID\tCHAN\tSIGNAL\tSECURITY\tBSSID")
+        results.sortedByDescending { it.level }.forEach { r ->
+            @Suppress("DEPRECATION") val ssid = r.SSID.ifBlank { "(hidden)" }
+            @Suppress("DEPRECATION") val caps = r.capabilities
+            val sec = when {
+                caps.contains("WPA3") -> "WPA3"; caps.contains("WPA2") -> "WPA2"
+                caps.contains("WPA") -> "WPA"; caps.contains("WEP") -> "WEP"
+                else -> "open"
+            }
+            line("$ssid\t${channelOf(r.frequency)}\t${r.level} dBm\t$sec\t${r.BSSID}")
+        }
+        result("${results.size} AP(s)")
     }
 
     private fun httpProbe() = NativeTool(
@@ -782,8 +971,83 @@ class NativeEngine(private val context: Context) {
 
     private data class ArpRow(val ip: String, val mac: String, val device: String)
 
+    /** Listen for mDNS/Bonjour announcements. Needs a multicast lock on Android. */
+    private fun collectMdns(durationSec: Int): MdnsResult {
+        val res = MdnsResult()
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val lock = wm?.createMulticastLock("hi3-mdns")?.also {
+            it.setReferenceCounted(false); runCatching { it.acquire() }
+        }
+        try {
+            val sock = MulticastSocket(null)
+            sock.reuseAddress = true
+            runCatching { sock.bind(InetSocketAddress(5353)) }
+            sock.soTimeout = 500
+            sock.use { s ->
+                val group = InetAddress.getByName("224.0.0.251")
+                runCatching { s.joinGroup(group) }
+                val query = buildMdnsQuery(MDNS_TYPES)
+                runCatching { s.send(DatagramPacket(query, query.size, group, 5353)) }
+                val end = System.currentTimeMillis() + durationSec * 1000L
+                val buf = ByteArray(9000)
+                while (System.currentTimeMillis() < end) {
+                    val pkt = DatagramPacket(buf, buf.size)
+                    try {
+                        s.receive(pkt)
+                    } catch (_: java.net.SocketTimeoutException) {
+                        continue
+                    } catch (_: Exception) {
+                        break
+                    }
+                    parseMdns(buf, pkt.length, res)
+                }
+                runCatching { s.leaveGroup(group) }
+            }
+        } catch (_: Exception) {
+            // multicast unavailable on this link; return whatever we have
+        } finally {
+            runCatching { lock?.release() }
+        }
+        return res
+    }
+
+    /** Send an SSDP M-SEARCH and collect the unicast replies. */
+    private fun collectSsdp(durationSec: Int): List<SsdpDevice> {
+        val msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n" +
+            "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n").toByteArray()
+        val seen = LinkedHashMap<String, SsdpDevice>()
+        runCatching {
+            DatagramSocket().use { sock ->
+                sock.soTimeout = 500
+                val dst = InetAddress.getByName("239.255.255.250")
+                sock.send(DatagramPacket(msg, msg.size, dst, 1900))
+                val end = System.currentTimeMillis() + durationSec * 1000L
+                val buf = ByteArray(4096)
+                while (System.currentTimeMillis() < end) {
+                    val pkt = DatagramPacket(buf, buf.size)
+                    try {
+                        sock.receive(pkt)
+                    } catch (_: java.net.SocketTimeoutException) {
+                        continue
+                    }
+                    val headers = String(buf, 0, pkt.length).split("\r\n").drop(1).mapNotNull {
+                        val i = it.indexOf(':')
+                        if (i > 0) it.substring(0, i).trim().uppercase() to it.substring(i + 1).trim()
+                        else null
+                    }.toMap()
+                    val ip = pkt.address.hostAddress ?: continue
+                    val d = seen.getOrPut(ip) { SsdpDevice(ip) }
+                    if (d.server.isBlank()) d.server = headers["SERVER"] ?: ""
+                    if (d.location.isBlank()) d.location = headers["LOCATION"] ?: ""
+                    headers["ST"]?.let { d.st.add(it) }
+                }
+            }
+        }
+        return seen.values.toList()
+    }
+
     companion object {
-        const val VERSION = "0.11.0-native"
+        const val VERSION = "0.12.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -935,6 +1199,206 @@ private val OUI = mapOf(
 
 private fun ouiVendor(mac: String): String =
     OUI[mac.lowercase().split(":").take(3).joinToString(":")] ?: ""
+
+// ---- device-type guess (mirrors the engine's devid.py) --------------------
+
+private val DEVID_VENDOR = listOf(
+    "apple" to "Apple device", "samsung" to "Samsung device", "google" to "Google device",
+    "amazon" to "Amazon device", "raspberry" to "Raspberry Pi",
+    "ubiquiti" to "Network gear (Ubiquiti)", "cisco" to "Network gear (Cisco)",
+    "tp-link" to "Network gear (TP-Link)", "netgear" to "Network gear (Netgear)",
+    "mikrotik" to "Network gear (MikroTik)", "hikvision" to "IP camera",
+    "dahua" to "IP camera", "axis" to "IP camera", "sonos" to "Sonos speaker",
+    "roku" to "Roku", "espressif" to "ESP32/IoT", "synology" to "NAS (Synology)",
+    "qnap" to "NAS (QNAP)", "nest" to "Nest device", "ring" to "Ring device",
+    "vmware" to "Virtual machine", "dell" to "Computer (Dell)", "intel" to "Computer",
+)
+private val DEVID_SERVICE = listOf(
+    "_airplay" to "Apple TV / AirPlay", "_raop" to "AirPlay speaker",
+    "_googlecast" to "Chromecast / smart TV", "_spotify-connect" to "Speaker",
+    "_sonos" to "Sonos speaker", "_ipp" to "Printer", "_printer" to "Printer",
+    "_pdl-datastream" to "Printer", "_scanner" to "Scanner", "_smb" to "File server / NAS",
+    "_afpovertcp" to "File server (Apple)", "_nfs" to "NAS", "_homekit" to "HomeKit accessory",
+    "_hap" to "HomeKit accessory", "_hue" to "Philips Hue bridge", "_ssh" to "Server / computer",
+    "_workstation" to "Computer", "_companion-link" to "Apple device",
+    "mediarenderer" to "Media player / TV", "internetgatewaydevice" to "Router / gateway",
+)
+private val DEVID_PORTS = mapOf(
+    9100 to "Printer", 631 to "Printer", 515 to "Printer", 554 to "IP camera",
+    32400 to "Plex media server", 8008 to "Chromecast / smart TV",
+    8009 to "Chromecast / smart TV", 62078 to "iPhone / iPad", 445 to "Windows / SMB host",
+    3389 to "Windows (RDP)", 5000 to "NAS / media",
+)
+
+fun guessDeviceType(
+    vendor: String = "",
+    hostname: String = "",
+    services: List<String> = emptyList(),
+    ports: List<Int> = emptyList(),
+): String {
+    val svc = services.joinToString(" ").lowercase()
+    for ((token, label) in DEVID_SERVICE) if (svc.contains(token)) return label
+    val host = hostname.lowercase()
+    for (key in listOf("iphone", "ipad", "macbook", "appletv")) if (host.contains(key)) return "Apple device"
+    if (host.contains("printer")) return "Printer"
+    for (port in ports) DEVID_PORTS[port]?.let { return it }
+    val vend = vendor.lowercase()
+    for ((token, label) in DEVID_VENDOR) if (vend.contains(token)) return label
+    return ""
+}
+
+// ---- mDNS wire helpers ----------------------------------------------------
+
+private class MdnsResult {
+    val instances = mutableSetOf<String>()
+    val addrs = mutableMapOf<String, MutableSet<String>>()
+}
+
+private class SsdpDevice(val ip: String) {
+    var server = ""
+    var location = ""
+    val st = mutableSetOf<String>()
+}
+
+private val MDNS_TYPES = listOf(
+    "_services._dns-sd._udp.local", "_http._tcp.local", "_ssh._tcp.local",
+    "_workstation._tcp.local", "_smb._tcp.local", "_afpovertcp._tcp.local",
+    "_ipp._tcp.local", "_printer._tcp.local", "_airplay._tcp.local", "_raop._tcp.local",
+    "_googlecast._tcp.local", "_spotify-connect._tcp.local", "_sonos._tcp.local",
+    "_hap._tcp.local", "_homekit._tcp.local", "_companion-link._tcp.local",
+    "_device-info._tcp.local",
+)
+
+private fun buildMdnsQuery(names: List<String>): ByteArray {
+    val out = ArrayList<Byte>()
+    fun u16(v: Int) { out.add((v ushr 8).toByte()); out.add(v.toByte()) }
+    u16(0); u16(0); u16(names.size); u16(0); u16(0); u16(0)
+    for (name in names) {
+        for (label in name.trim('.').split(".")) {
+            out.add(label.length.toByte()); label.forEach { out.add(it.code.toByte()) }
+        }
+        out.add(0); u16(12); u16(1)   // QTYPE PTR, QCLASS IN
+    }
+    return out.toByteArray()
+}
+
+private fun mdnsReadName(buf: ByteArray, start: Int): Pair<String, Int> {
+    val parts = ArrayList<String>()
+    var o = start; var jumped = false; var after = start
+    var guard = 0
+    while (guard++ < 128) {
+        if (o >= buf.size) break
+        val b = buf[o].toInt() and 0xFF
+        if (b == 0) { if (!jumped) after = o + 1; break }
+        if (b and 0xC0 == 0xC0) {
+            if (o + 1 >= buf.size) break
+            val ptr = (b and 0x3F shl 8) or (buf[o + 1].toInt() and 0xFF)
+            if (!jumped) after = o + 2
+            o = ptr; jumped = true
+        } else {
+            if (o + 1 + b > buf.size) break
+            parts.add(String(buf, o + 1, b)); o += b + 1
+        }
+    }
+    return parts.joinToString(".") to after
+}
+
+private fun parseMdns(buf: ByteArray, len: Int, res: MdnsResult) {
+    runCatching {
+        fun u16(o: Int) = (buf[o].toInt() and 0xFF shl 8) or (buf[o + 1].toInt() and 0xFF)
+        val qd = u16(4); val counts = u16(6) + u16(8) + u16(10)
+        var off = 12
+        repeat(qd) { off = mdnsReadName(buf, off).second; off += 4 }
+        repeat(counts) {
+            if (off + 10 > len) return@runCatching
+            val (name, next) = mdnsReadName(buf, off)
+            off = next
+            val type = u16(off); val rdlen = u16(off + 8); val rd = off + 10
+            when (type) {
+                12 -> { res.instances.add(mdnsReadName(buf, rd).first); res.instances.add(name) }
+                33 -> res.instances.add(name)   // SRV target -> this service instance exists
+                1 -> if (rdlen == 4) {
+                    val ip = (0..3).joinToString(".") { (buf[rd + it].toInt() and 0xFF).toString() }
+                    if (name.endsWith(".local")) res.addrs.getOrPut(ip) { mutableSetOf() }.add(name)
+                }
+            }
+            off = rd + rdlen
+        }
+    }
+}
+
+// ---- internet / speed helpers ---------------------------------------------
+
+private const val NET_UA = "Mozilla/5.0 (compatible; hi3-nettools)"
+
+private fun tcpLatency(host: String, port: Int, timeoutMs: Int): Double? = runCatching {
+    val t0 = System.nanoTime()
+    Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs) }
+    (System.nanoTime() - t0) / 1e6
+}.getOrNull()
+
+private fun publicInfo(): org.json.JSONObject? = runCatching {
+    val c = (URL("https://ipinfo.io/json").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000
+        setRequestProperty("User-Agent", NET_UA)
+    }
+    c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+}.getOrNull()
+
+private fun speedRequest(url: String, upload: ByteArray? = null): HttpURLConnection =
+    (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = if (upload != null) "POST" else "GET"
+        connectTimeout = 15000; readTimeout = 60000
+        setRequestProperty("User-Agent", NET_UA)
+        if (upload != null) {
+            doOutput = true; setRequestProperty("Content-Type", "application/octet-stream")
+        }
+    }
+
+private fun speedLatency(samples: Int): Pair<Double, Double> {
+    val times = ArrayList<Double>()
+    repeat(samples) {
+        val t0 = System.nanoTime()
+        runCatching {
+            speedRequest("https://speed.cloudflare.com/__down?bytes=1").inputStream.use { it.readBytes() }
+            times.add((System.nanoTime() - t0) / 1e6)
+        }
+    }
+    if (times.isEmpty()) return 0.0 to 0.0
+    return times.min() to times.average()
+}
+
+private fun speedDownload(nbytes: Int): Double {
+    val t0 = System.nanoTime()
+    var got = 0L
+    speedRequest("https://speed.cloudflare.com/__down?bytes=$nbytes").inputStream.use { ins ->
+        val buf = ByteArray(65536)
+        while (true) { val n = ins.read(buf); if (n < 0) break; got += n }
+    }
+    val dt = (System.nanoTime() - t0) / 1e9
+    return if (dt > 0) got * 8 / dt / 1e6 else 0.0
+}
+
+private fun speedUpload(nbytes: Int): Double {
+    val payload = ByteArray(nbytes) { '0'.code.toByte() }
+    val t0 = System.nanoTime()
+    val c = speedRequest("https://speed.cloudflare.com/__up", payload)
+    c.outputStream.use { it.write(payload) }
+    c.inputStream.use { it.readBytes() }
+    val dt = (System.nanoTime() - t0) / 1e9
+    return if (dt > 0) nbytes * 8 / dt / 1e6 else 0.0
+}
+
+private fun channelOf(freqMhz: Int): Int = when {
+    freqMhz == 2484 -> 14
+    freqMhz in 2412..2472 -> (freqMhz - 2412) / 5 + 1
+    freqMhz in 5000..5900 -> (freqMhz - 5000) / 5
+    freqMhz in 5955..7115 -> (freqMhz - 5955) / 5 + 1   // 6 GHz
+    else -> 0
+}
+
+private fun nowHms(): String =
+    SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
 
 /**
  * Minimal UDP DNS client — enough for the common record types, working against
