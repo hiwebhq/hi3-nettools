@@ -46,11 +46,13 @@ standalone mode, running on-device with no server.
 |------|----------------|----------|
 | ![Launcher grid home](docs/screenshots/app-home.png) | ![Network Info, live output](docs/screenshots/app-run.png) | ![Settings: engine mode, theme, updates](docs/screenshots/app-settings.png) |
 
-The SSH terminal connects a live shell straight from the device, in either mode:
+The SSH terminal connects a live shell straight from the device, in either mode,
+and saves sessions for one-tap reconnect. Fields that take a CIDR or host offer
+one-tap fills from the device's current network:
 
-| Connect | Live session |
-|---------|--------------|
-| ![SSH connect form](docs/screenshots/app-ssh-connect.png) | ![Live SSH session](docs/screenshots/app-ssh-session.png) |
+| SSH connect + saved sessions | Current-network quick-fill |
+|------------------------------|----------------------------|
+| ![SSH connect form with a saved session](docs/screenshots/app-ssh-saved.png) | ![This subnet / gateway / my IP chips on a CIDR field](docs/screenshots/app-quickfill.png) |
 
 ### The desktop dashboard
 
@@ -278,10 +280,13 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.10
+## Status: v0.11
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
+- ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
+  network (this subnet, gateway, my IP); the SSH terminal saves sessions for
+  one-tap reconnect; tool output is selectable
 - ✅ Two engine modes switched in Settings: Standalone (14 tools running natively
   on-device, no server, no root, fully offline) and Network engine (all 25 modules
   via the API), plus in-app over-the-air updates from GitHub

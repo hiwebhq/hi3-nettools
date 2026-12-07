@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -37,13 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.Tool
+import com.hi3.nettools.net.NetworkContext
 import com.hi3.nettools.ui.NettoolsViewModel
 
 @Composable
@@ -55,6 +59,10 @@ fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
         }
     }
     var helpOpen by remember(tool.id) { mutableStateOf(false) }
+
+    // The device's current network, for one-tap fills on CIDR/host fields.
+    val context = LocalContext.current
+    val netSuggest = remember { NetworkContext.current(context) }
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -82,7 +90,9 @@ fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
                 }
             }
 
-            tool.params.forEach { p -> ParamField(p, values[p.name] ?: "") { values[p.name] = it } }
+            tool.params.forEach { p ->
+                ParamField(p, values[p.name] ?: "", netSuggest) { values[p.name] = it }
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -105,7 +115,12 @@ fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
 }
 
 @Composable
-private fun ParamField(p: Param, value: String, onChange: (String) -> Unit) {
+private fun ParamField(
+    p: Param,
+    value: String,
+    netSuggest: NetworkContext.Suggestions,
+    onChange: (String) -> Unit,
+) {
     when (p.type) {
         "bool" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = value.equals("true", true) || value == "1",
@@ -118,17 +133,55 @@ private fun ParamField(p: Param, value: String, onChange: (String) -> Unit) {
             }
         }
         "choice" -> ChoiceField(p, value, onChange)
-        else -> OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            label = { Text(p.label + if (p.required) " *" else "") },
-            placeholder = { if (p.placeholder.isNotBlank()) Text(p.placeholder) },
-            supportingText = { if (p.help.isNotBlank()) Text(p.help) },
-            singleLine = true,
-            keyboardOptions = if (p.type == "int")
-                KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        else -> Column {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onChange,
+                label = { Text(p.label + if (p.required) " *" else "") },
+                placeholder = { if (p.placeholder.isNotBlank()) Text(p.placeholder) },
+                supportingText = { if (p.help.isNotBlank()) Text(p.help) },
+                singleLine = true,
+                keyboardOptions = if (p.type == "int")
+                    KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NetworkQuickFill(p, netSuggest, onChange)
+        }
+    }
+}
+
+/** One-tap fills from the device's current network, on CIDR/host fields. */
+@Composable
+private fun NetworkQuickFill(
+    p: Param,
+    s: NetworkContext.Suggestions,
+    onChange: (String) -> Unit,
+) {
+    if (s.isEmpty) return
+    val name = p.name.lowercase()
+    val isRange = name in listOf("cidr", "subnet", "network", "range")
+    val isHost = name in listOf("target", "host", "ip", "gateway", "address")
+    if (!isRange && !isHost) return
+
+    val chips = buildList {
+        if (isRange) s.subnet?.let { add("This subnet" to it) }
+        s.gateway?.let { add("Gateway" to it) }
+        s.localIp?.let { add("My IP" to it) }
+        // A host field can still want the whole subnet (e.g. portscan a range).
+        if (isHost && !isRange) s.subnet?.let { add("Subnet" to it) }
+    }
+    if (chips.isEmpty()) return
+
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        chips.forEach { (label, v) ->
+            AssistChip(
+                onClick = { onChange(v) },
+                label = { Text("$label  $v", fontSize = 11.sp) },
+            )
+        }
     }
 }
 
@@ -162,6 +215,7 @@ private fun RiskBadge(danger: String) {
 private fun Console(vm: NettoolsViewModel) {
     val scroll = rememberScrollState()
     LaunchedEffect(vm.console.size) { scroll.animateScrollTo(scroll.maxValue) }
+    SelectionContainer {
     Column(
         Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp).height(260.dp)
             .padding(12.dp).verticalScroll(scroll),
@@ -180,5 +234,6 @@ private fun Console(vm: NettoolsViewModel) {
                 Text(prefix + ev.text, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
         }
+    }
     }
 }

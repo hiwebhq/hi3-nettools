@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "0.10.0",
+  "versionCode": 12,
+  "versionName": "0.11.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "b2eb9044687b350a9e2868acf0e2a3459c76430bac574e574b321addf59fa8dc",
-  "notes": "v0.10.0: SSH Terminal adds a live interactive shell on the device itself (password or key auth), working in either engine mode. New Shell category."
+  "sha256": "d487d329641027aa763a470a478675b1f8808aee1004cd207c38d2be5ebd053a",
+  "notes": "v0.11.0: CIDR/host fields offer one-tap fills from your current network (this subnet, gateway, my IP). The SSH terminal saves sessions for one-tap reconnect. Tool output is selectable."
 }

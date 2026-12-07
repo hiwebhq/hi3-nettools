@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,12 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hi3.nettools.data.Prefs
+import com.hi3.nettools.ssh.SshProfile
 import com.hi3.nettools.ssh.SshTerminal
 
 /**
@@ -79,6 +84,10 @@ private fun ConnectForm(
     lastOutput: String,
     onConnect: (SshTerminal.Config) -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    var profiles by remember { mutableStateOf(prefs.sshProfiles) }
+
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("22") }
     var user by remember { mutableStateOf("") }
@@ -86,6 +95,13 @@ private fun ConnectForm(
     var password by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
+
+    fun currentConfig() = SshTerminal.Config(
+        host = host.trim(), port = port.toIntOrNull() ?: 22, user = user.trim(),
+        password = if (usePassword) password else null,
+        privateKey = if (!usePassword) key else null,
+        passphrase = if (!usePassword) passphrase else null,
+    )
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -97,6 +113,46 @@ private fun ConnectForm(
                 "mode and on an isolated network.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // Saved sessions: tap to connect, x to remove.
+        if (profiles.isNotEmpty()) {
+            Text("Saved sessions", fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            profiles.forEach { prof ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                    onClick = {
+                        host = prof.host; port = prof.port.toString(); user = prof.user
+                        usePassword = prof.authType == "password"
+                        password = if (usePassword) prof.secret else ""
+                        key = if (!usePassword) prof.secret else ""
+                        passphrase = prof.passphrase
+                        onConnect(prof.toConfig())
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(prof.name, fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text("${prof.user}@${prof.host}:${prof.port} · " +
+                                if (prof.authType == "key") "key" else "password",
+                                fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = {
+                            profiles = profiles.filterNot { it.name == prof.name }
+                            prefs.sshProfiles = profiles
+                        }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Remove",
+                                tint = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+        }
 
         if (error && lastOutput.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(
@@ -161,28 +217,31 @@ private fun ConnectForm(
             )
         }
 
-        Button(
-            onClick = {
-                onConnect(
-                    SshTerminal.Config(
-                        host = host.trim(),
-                        port = port.toIntOrNull() ?: 22,
-                        user = user.trim(),
-                        password = if (usePassword) password else null,
-                        privateKey = if (!usePassword) key else null,
-                        passphrase = if (!usePassword) passphrase else null,
-                    )
-                )
-            },
-            enabled = host.isNotBlank() && user.isNotBlank() &&
-                (if (usePassword) password.isNotBlank() else key.isNotBlank()),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Connect") }
+        val formValid = host.isNotBlank() && user.isNotBlank() &&
+            (if (usePassword) password.isNotBlank() else key.isNotBlank())
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { onConnect(currentConfig()) },
+                enabled = formValid,
+                modifier = Modifier.weight(1f),
+            ) { Text("Connect") }
+            OutlinedButton(
+                onClick = {
+                    val name = "${user.trim()}@${host.trim()}"
+                    val prof = SshProfile.fromConfig(name, currentConfig())
+                    profiles = profiles.filterNot { it.name == name } + prof
+                    prefs.sshProfiles = profiles
+                },
+                enabled = formValid,
+            ) { Text("Save") }
+        }
 
         Text(
-            "Host keys are accepted on first use; the fingerprint is printed when you " +
-                "connect. Line-oriented commands read cleanly. Full-screen programs " +
-                "(vim, htop, less) won't render in this simple view.",
+            "Saved sessions are stored on this device only, including the secret, so " +
+                "they reconnect in one tap. Host keys are accepted on first use; the " +
+                "fingerprint is printed when you connect. Line-oriented commands read " +
+                "cleanly; full-screen programs (vim, htop, less) won't render here.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.outline,
         )
     }

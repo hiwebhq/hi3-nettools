@@ -1,10 +1,16 @@
 package com.hi3.nettools.data
 
 import android.content.Context
+import com.hi3.nettools.ssh.SshProfile
 
 /** Simple persisted settings: the engine base URL and the chosen theme. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("nettools", Context.MODE_PRIVATE)
+
+    /** Saved SSH sessions, kept on this device only (includes secrets). */
+    var sshProfiles: List<SshProfile>
+        get() = SshProfile.listFromJson(sp.getString("ssh_profiles", "") ?: "")
+        set(v) = sp.edit().putString("ssh_profiles", SshProfile.listToJson(v)).apply()
 
     var baseUrl: String
         get() = sp.getString("base_url", DEFAULT_URL) ?: DEFAULT_URL
