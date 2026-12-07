@@ -1,4 +1,4 @@
-# Hi3-Nettools
+# Hi3-NetTools
 
 A network discovery and penetration toolkit. A Python engine orchestrates proven
 network tools (nmap, scapy, mitmproxy, tcpdump, dnspython), driven from a web
@@ -185,9 +185,23 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
 The debug build is verified compiling (AGP 8.7.3 / Gradle 8.11.1 / Compose BOM
 2024.12.01). Point the app at an engine in Settings on first launch.
 
+### In-app updates
+
+The app updates itself from this repo. Settings has an App updates section:
+"Check for updates" reads `dist/version.json`, and if it names a higher
+versionCode than the installed build, the app downloads `dist/hi3-nettools.apk`,
+verifies its SHA-256, and launches the installer. Android asks you to allow
+installs from the app the first time.
+
+To cut a new update: bump `versionCode` and `versionName` in
+`app/app/build.gradle.kts`, then run `scripts/release-apk.sh "what changed"` and
+commit `dist/`. The downloaded APK must be signed with the same key as the
+installed build, so build releases on the same machine (the debug keystore is
+per-machine).
+
 ## Updating over the air
 
-Hi3-Nettools can update itself. Check and apply from the CLI or the System →
+Hi3-NetTools can update itself. Check and apply from the CLI or the System →
 Update module in the dashboard:
 
 ```bash
@@ -254,7 +268,7 @@ orchestrates (nmap, scapy).
 
 Scanning, fingerprinting, packet injection, and traffic interception against
 systems you do not own or lack explicit written authorization to test is illegal
-in most jurisdictions. Hi3-Nettools is built for authorized penetration testing
+in most jurisdictions. Hi3-NetTools is built for authorized penetration testing
 and your own infrastructure. You are responsible for staying within the scope of
 your engagement and the law. The offensive tools are here because the work needs
 them. That is not permission to point them anywhere.

@@ -1,9 +1,14 @@
 package com.hi3.nettools.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -21,10 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hi3.nettools.R
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.ToolDetailScreen
@@ -59,14 +70,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         }
                     }
                 },
-                title = {
-                    Text(
-                        buildBrand(),
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Default,
-                        fontSize = 18.sp,
-                    )
-                },
+                title = { BrandTitle() },
                 actions = {
                     if (screen is Screen.Home) {
                         IconButton(onClick = { vm.refresh() }) {
@@ -90,4 +94,25 @@ fun NettoolsApp(vm: NettoolsViewModel) {
     }
 }
 
-private fun buildBrand() = "Hi3-Nettools"
+@Composable
+private fun BrandTitle() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.ic_brand_mark),
+            contentDescription = null,
+            modifier = Modifier.size(26.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        val primary = MaterialTheme.colorScheme.primary
+        val onSurface = MaterialTheme.colorScheme.onSurface
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.Bold)) { append("Hi3") }
+                withStyle(SpanStyle(color = onSurface, fontWeight = FontWeight.Light)) { append("-") }
+                withStyle(SpanStyle(color = onSurface, fontWeight = FontWeight.SemiBold)) { append("NetTools") }
+            },
+            fontSize = 19.sp,
+            letterSpacing = 0.3.sp,
+        )
+    }
+}

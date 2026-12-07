@@ -2,5 +2,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0D1117" android:pathData="M0,0h108v108h-108z"/>
+    <!-- Subtle vertical gradient for depth behind the mark. -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="54" android:startY="0" android:endX="54" android:endY="108"
+                android:startColor="#141C27" android:endColor="#0B0F15" />
+        </aapt:attr>
+    </path>
 </vector>

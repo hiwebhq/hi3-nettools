@@ -12,8 +12,8 @@ android {
         applicationId = "com.hi3.nettools"
         minSdk = 26          // Android 8.0 — adaptive icons + modern APIs
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.3"
+        versionCode = 7
+        versionName = "0.6.0"
     }
 
     buildTypes {
@@ -30,7 +30,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true   // expose VERSION_CODE/VERSION_NAME for the in-app updater
+    }
 }
 
 dependencies {

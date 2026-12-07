@@ -1,5 +1,6 @@
 package com.hi3.nettools.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +16,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,21 +94,45 @@ private fun ToolList(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
 
 @Composable
 private fun EngineBar(vm: NettoolsViewModel) {
+    var expanded by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp, 10.dp)) {
-            val mode = if (vm.standalone) "STANDALONE" else "NETWORK ENGINE"
-            Text("$mode · v${vm.version} · ${vm.modeLabel()}",
-                fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(4.dp))
-            val present = vm.engines.filterValues { it }.keys.joinToString(" · ")
-            val missing = vm.engines.filterValues { !it }.keys.joinToString(" · ")
-            if (present.isNotEmpty())
-                Text(present, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary)
-            if (missing.isNotEmpty())
-                Text("missing: $missing", fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.outline)
+        Column(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp, 8.dp),
+        ) {
+            // One compact line: mode dot · label · version. Tap to expand details.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(7.dp).clip(CircleShape)
+                        .background(if (vm.standalone) Risk.safe else MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(8.dp))
+                val label = if (vm.standalone) "Standalone" else "Network"
+                Text(
+                    "$label · v${vm.version}",
+                    fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Default.KeyboardArrowDown
+                    else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = if (expanded) "Hide details" else "Show details",
+                    tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp),
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(6.dp))
+                if (!vm.standalone)
+                    Text(vm.baseUrl, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val present = vm.engines.filterValues { it }.keys.joinToString(" · ")
+                val missing = vm.engines.filterValues { !it }.keys.joinToString(" · ")
+                if (present.isNotEmpty())
+                    Text("available: $present", fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary)
+                if (missing.isNotEmpty())
+                    Text("missing: $missing", fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.outline)
+            }
         }
     }
 }

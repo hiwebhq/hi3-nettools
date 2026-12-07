@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hi3.nettools.BuildConfig
 import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.engine.Engine
 import com.hi3.nettools.engine.LocalEngine
 import com.hi3.nettools.engine.RemoteEngine
 import com.hi3.nettools.model.StreamEvent
 import com.hi3.nettools.model.Tool
+import com.hi3.nettools.update.UpdateInfo
+import com.hi3.nettools.update.Updater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +51,39 @@ class NettoolsViewModel(
     private var jobHandle: Job? = null
     private var refreshJob: Job? = null
 
+    // ---- in-app over-the-air update --------------------------------------
+    private val updater = Updater(appContext, UPDATE_MANIFEST_URL)
+    val installedVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    var updateStatus by mutableStateOf(""); private set
+    var updateInfo by mutableStateOf<UpdateInfo?>(null); private set
+    var updateProgress by mutableStateOf(-1); private set   // -1 idle, 0..100 downloading
+
     init { refresh() }
+
+    fun checkForUpdate() {
+        updateStatus = "Checking…"; updateInfo = null; updateProgress = -1
+        viewModelScope.launch {
+            runCatching { updater.check(BuildConfig.VERSION_CODE) }
+                .onSuccess { info ->
+                    if (info == null) updateStatus = "Up to date (v${BuildConfig.VERSION_NAME})"
+                    else { updateInfo = info; updateStatus = "v${info.versionName} available" }
+                }
+                .onFailure { updateStatus = "Check failed: ${it.message}" }
+        }
+    }
+
+    fun downloadAndInstall() {
+        val info = updateInfo ?: return
+        updateProgress = 0; updateStatus = "Downloading v${info.versionName}…"
+        viewModelScope.launch {
+            runCatching { updater.download(info) { p -> updateProgress = p } }
+                .onSuccess { file ->
+                    updateProgress = -1; updateStatus = "Opening installer…"
+                    updater.install(file)
+                }
+                .onFailure { updateProgress = -1; updateStatus = "Download failed: ${it.message}" }
+        }
+    }
 
     private fun buildEngine(): Engine =
         if (standalone) LocalEngine(appContext) else RemoteEngine(baseUrl)
@@ -126,5 +161,11 @@ class NettoolsViewModel(
     override fun onCleared() {
         jobHandle?.cancel()
         super.onCleared()
+    }
+
+    companion object {
+        // The repo's update manifest. Points at raw GitHub so no server is needed.
+        const val UPDATE_MANIFEST_URL =
+            "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/version.json"
     }
 }

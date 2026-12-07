@@ -11,7 +11,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -89,6 +91,44 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                     onClick = { vm.setTheme(mode) },
                     label = { Text(label) },
                 )
+            }
+        }
+
+        // --- App updates (over the air from GitHub) ---
+        Text("App updates", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Installed: v${vm.installedVersion}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace)
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { vm.checkForUpdate() },
+                        enabled = vm.updateProgress < 0,
+                    ) { Text("Check for updates") }
+                    if (vm.updateStatus.isNotBlank())
+                        Text(vm.updateStatus, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp)
+                }
+                if (vm.updateProgress >= 0) {
+                    LinearProgressIndicator(
+                        progress = { vm.updateProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val info = vm.updateInfo
+                if (info != null && vm.updateProgress < 0) {
+                    if (!info.notes.isNullOrBlank())
+                        Text(info.notes, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp)
+                    Button(onClick = { vm.downloadAndInstall() }) {
+                        Text("Download & install v${info.versionName}")
+                    }
+                }
+                Text("Pulls the latest build from the GitHub repo. Android will ask you to " +
+                    "allow installs from this app the first time.",
+                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp)
             }
         }
 

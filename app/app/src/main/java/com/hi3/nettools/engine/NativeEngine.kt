@@ -400,7 +400,7 @@ class NativeEngine(private val context: Context) {
     private data class ArpRow(val ip: String, val mac: String, val device: String)
 
     companion object {
-        const val VERSION = "0.5.3-native"
+        const val VERSION = "0.6.0-native"
 
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(

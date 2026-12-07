@@ -27,3 +27,8 @@ app/captures/
 *.swp
 .idea/
 .vscode/
+
+# OTA update payload: served to the app from GitHub raw (kept in the repo on purpose)
+!dist/
+!dist/version.json
+!dist/hi3-nettools.apk
