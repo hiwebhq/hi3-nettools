@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
  * A source of tools + a way to run them, streaming [StreamEvent]s. Two
  * implementations back the two modes the user picks in Settings:
  *
- *  - [RemoteEngine]  — the Python engine over HTTP/WebSocket (all 24 modules).
+ *  - [RemoteEngine]  — the Python engine over HTTP/WebSocket (all 25 modules).
  *  - [LocalEngine]   — native on-device tools, no server, works fully offline.
  *
  * The UI is identical in both: it asks for [tools] and collects [run].

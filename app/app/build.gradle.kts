@@ -12,8 +12,8 @@ android {
         applicationId = "com.hi3.nettools"
         minSdk = 26          // Android 8.0 — adaptive icons + modern APIs
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.9.0"
+        versionCode = 11
+        versionName = "0.10.0"
     }
 
     buildTypes {
@@ -48,5 +48,6 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.okhttp)
+    implementation(libs.jsch)   // on-device SSH client for the interactive terminal
     debugImplementation(libs.androidx.ui.tooling)
 }

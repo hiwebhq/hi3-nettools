@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "0.9.0",
+  "versionCode": 11,
+  "versionName": "0.10.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "1439086a1a07a5d10421dcd42a7b25b556b8574ba801ba02a7c61860d27aa02b",
-  "notes": "v0.9.0: AI Assess gives a plain-English risk read on scan output, powered by Claude. New Analysis category. Set your Anthropic API key in Settings."
+  "sha256": "b2eb9044687b350a9e2868acf0e2a3459c76430bac574e574b321addf59fa8dc",
+  "notes": "v0.10.0: SSH Terminal adds a live interactive shell on the device itself (password or key auth), working in either engine mode. New Shell category."
 }

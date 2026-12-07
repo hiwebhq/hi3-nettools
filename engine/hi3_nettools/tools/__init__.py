@@ -22,5 +22,6 @@ from . import (  # noqa: F401
     creds,
     msf,
     bruteforce,
+    ssh,
     system,
 )

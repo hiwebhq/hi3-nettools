@@ -51,7 +51,7 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                             if (vm.standalone)
                                 "Tools run natively on this device. No server, works fully offline."
                             else
-                                "Drives the Python engine over its API (all 24 modules).",
+                                "Drives the Python engine over its API (all 25 modules).",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
                         )
                     }
@@ -60,7 +60,7 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                 Text(
                     "Standalone runs these natively, no root: netinfo, ping, dns, portscan, " +
                         "discover, traceroute*, fingerprint (banners), inventory*, http, tls, " +
-                        "whois, wol, and AI assess (needs an API key). Raw-packet and " +
+                        "whois, wol, SSH terminal, and AI assess (needs an API key). Raw-packet and " +
                         "heavy-engine modules (forge, capture, mitm, dnsspoof, creds, vulnscan, " +
                         "msf, bruteforce) require Network engine mode.",
                     color = MaterialTheme.colorScheme.outline, fontSize = 11.sp,

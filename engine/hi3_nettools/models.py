@@ -21,6 +21,7 @@ class Category(str, enum.Enum):
     CAPTURE = "capture"          # capture (pcap)
     MITM = "mitm"                # mitm, dnsspoof, creds
     EXPLOIT = "exploit"          # msf, bruteforce
+    SHELL = "shell"              # ssh (interactive terminal / command runner)
     SYSTEM = "system"            # settings, version, update (OTA)
 
 

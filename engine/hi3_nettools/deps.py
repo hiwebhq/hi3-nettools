@@ -21,6 +21,8 @@ _ENGINES: dict[str, tuple[str, str]] = {
     "mitmproxy": ("py", "mitmproxy"),
     "hydra": ("bin", "hydra"),
     "pymetasploit3": ("py", "pymetasploit3"),
+    "ssh": ("bin", "ssh"),
+    "sshpass": ("bin", "sshpass"),
 }
 
 

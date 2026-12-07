@@ -78,6 +78,7 @@ private val CATEGORY_ORDER = listOf(
     "discovery" to "Discovery",
     "mapping" to "Mapping",
     "analysis" to "Analysis",
+    "shell" to "Shell",
     "packet" to "Packet",
     "capture" to "Capture",
     "mitm" to "MITM",
@@ -110,6 +111,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "whois" -> Icons.Filled.Badge
     "wol" -> Icons.Filled.PowerSettingsNew
     "assess" -> Icons.Filled.AutoAwesome
+    "ssh" -> Icons.Filled.Terminal
     "forge" -> Icons.Filled.Construction
     "capture" -> Icons.Filled.Download
     "mitm" -> Icons.AutoMirrored.Filled.AltRoute

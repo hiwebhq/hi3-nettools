@@ -63,8 +63,10 @@ class NativeEngine(private val context: Context) {
         add(assess())
     }.associateBy { it.spec.id }
 
-    /** Full catalog: native tools (available) + engine-only tools (greyed). */
-    fun specs(): List<Tool> = tools.values.map { it.spec } + ENGINE_ONLY
+    /** Full catalog: native tools (available) + the on-device SSH terminal +
+     *  engine-only tools (greyed). SSH is handled by its own interactive screen,
+     *  not the streaming `run` path, so it lives outside the `tools` map. */
+    fun specs(): List<Tool> = tools.values.map { it.spec } + SHELL_TOOLS + ENGINE_ONLY
 
     fun capabilities(): Map<String, Boolean> = mapOf(
         "on-device" to true,
@@ -781,9 +783,24 @@ class NativeEngine(private val context: Context) {
     private data class ArpRow(val ip: String, val mac: String, val device: String)
 
     companion object {
-        const val VERSION = "0.9.0-native"
+        const val VERSION = "0.10.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
+
+        /** The interactive SSH terminal. Available on-device in any mode; its
+         *  tile routes to TerminalScreen instead of the streaming console. */
+        private val SHELL_TOOLS: List<Tool> = listOf(
+            Tool(
+                id = "ssh", name = "SSH Terminal", category = "shell", danger = "active",
+                summary = "Open a live interactive shell to a host, straight from this device.",
+                doc = "A full interactive SSH session running on the device itself. " +
+                    "Connects directly to the host, so it works in either engine mode " +
+                    "and on an isolated network. Supports password and private-key auth. " +
+                    "Line-oriented commands read cleanly; full-screen TUIs won't render.",
+                needsRoot = false, requires = emptyList(), missing = emptyList(),
+                params = emptyList(),
+            ),
+        )
 
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(

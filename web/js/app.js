@@ -10,6 +10,7 @@ const CAT_LABELS = {
   capture: "Capture",
   mitm: "MITM",
   exploit: "Exploit",
+  shell: "Shell",
   system: "System",
 };
 const DANGER_DOT = { safe: "safe", active: "active-d", offensive: "offensive" };

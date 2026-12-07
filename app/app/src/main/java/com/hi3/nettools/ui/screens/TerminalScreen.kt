@@ -1,0 +1,277 @@
+package com.hi3.nettools.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hi3.nettools.ssh.SshTerminal
+
+/**
+ * Interactive on-device SSH terminal. Shows a connect form until a session is up,
+ * then a live console with a command input and a row of control keys.
+ */
+@Composable
+fun TerminalScreen() {
+    val term = remember { SshTerminal() }
+    DisposableEffect(Unit) { onDispose { term.dispose() } }
+
+    val state by term.state.collectAsState()
+    val output by term.output.collectAsState()
+
+    when (state) {
+        SshTerminal.State.Idle, SshTerminal.State.Error ->
+            ConnectForm(error = state == SshTerminal.State.Error, lastOutput = output) {
+                term.connect(it)
+            }
+        else -> TerminalView(
+            output = output,
+            connected = state == SshTerminal.State.Connected,
+            closed = state == SshTerminal.State.Closed,
+            onSend = { term.send(it + "\n") },
+            onCtrl = { term.sendBytes(it) },
+            onDisconnect = { term.disconnect() },
+            onReset = { term.state.value = SshTerminal.State.Idle },
+        )
+    }
+}
+
+@Composable
+private fun ConnectForm(
+    error: Boolean,
+    lastOutput: String,
+    onConnect: (SshTerminal.Config) -> Unit,
+) {
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("22") }
+    var user by remember { mutableStateOf("") }
+    var usePassword by remember { mutableStateOf(true) }
+    var password by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var passphrase by remember { mutableStateOf("") }
+
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("SSH Terminal", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Opens a live shell straight from this device. Works in either engine " +
+                "mode and on an isolated network.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (error && lastOutput.isNotBlank()) {
+            Card(colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Text(
+                    lastOutput.trim().takeLast(400),
+                    Modifier.padding(12.dp),
+                    fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = host, onValueChange = { host = it },
+                label = { Text("Host") }, singleLine = true,
+                placeholder = { Text("10.0.0.5") },
+                modifier = Modifier.weight(2f),
+            )
+            OutlinedTextField(
+                value = port, onValueChange = { port = it.filter { c -> c.isDigit() } },
+                label = { Text("Port") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        OutlinedTextField(
+            value = user, onValueChange = { user = it },
+            label = { Text("Username") }, singleLine = true,
+            placeholder = { Text("root") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = usePassword, onClick = { usePassword = true },
+                label = { Text("Password") })
+            FilterChip(selected = !usePassword, onClick = { usePassword = false },
+                label = { Text("Private key") })
+        }
+
+        if (usePassword) {
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                label = { Text("Password") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            OutlinedTextField(
+                value = key, onValueChange = { key = it },
+                label = { Text("Private key (PEM / OpenSSH)") },
+                placeholder = { Text("-----BEGIN OPENSSH PRIVATE KEY-----") },
+                minLines = 3, maxLines = 6,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = passphrase, onValueChange = { passphrase = it },
+                label = { Text("Key passphrase (optional)") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Button(
+            onClick = {
+                onConnect(
+                    SshTerminal.Config(
+                        host = host.trim(),
+                        port = port.toIntOrNull() ?: 22,
+                        user = user.trim(),
+                        password = if (usePassword) password else null,
+                        privateKey = if (!usePassword) key else null,
+                        passphrase = if (!usePassword) passphrase else null,
+                    )
+                )
+            },
+            enabled = host.isNotBlank() && user.isNotBlank() &&
+                (if (usePassword) password.isNotBlank() else key.isNotBlank()),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Connect") }
+
+        Text(
+            "Host keys are accepted on first use; the fingerprint is printed when you " +
+                "connect. Line-oriented commands read cleanly. Full-screen programs " +
+                "(vim, htop, less) won't render in this simple view.",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+@Composable
+private fun TerminalView(
+    output: String,
+    connected: Boolean,
+    closed: Boolean,
+    onSend: (String) -> Unit,
+    onCtrl: (Int) -> Unit,
+    onDisconnect: () -> Unit,
+    onReset: () -> Unit,
+) {
+    var command by remember { mutableStateOf("") }
+    val vScroll = rememberScrollState()
+
+    // Follow the tail as new output arrives.
+    LaunchedEffect(output) { vScroll.scrollTo(vScroll.maxValue) }
+
+    Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Status + disconnect / reconnect.
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val label = when {
+                connected -> "● connected"
+                closed -> "○ closed"
+                else -> "… connecting"
+            }
+            Text(label, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                color = if (connected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f))
+            if (closed) {
+                OutlinedButton(onClick = onReset) { Text("New session") }
+            } else {
+                OutlinedButton(onClick = onDisconnect) { Text("Disconnect") }
+            }
+        }
+
+        // Output console.
+        SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .verticalScroll(vScroll)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(10.dp),
+            ) {
+                Text(output, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                    lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+                    softWrap = false)
+            }
+        }
+
+        if (connected) {
+            // Control keys.
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CtrlChip("Ctrl-C") { onCtrl(3) }
+                CtrlChip("Ctrl-D") { onCtrl(4) }
+                CtrlChip("Tab") { onCtrl(9) }
+                CtrlChip("Esc") { onCtrl(27) }
+                CtrlChip("↑") { onCtrl(27); onCtrl('['.code); onCtrl('A'.code) }
+            }
+            // Command input.
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = command, onValueChange = { command = it },
+                    label = { Text("command") }, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        onSend(command); command = ""
+                    }),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { onSend(command); command = "" }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CtrlChip(label: String, onClick: () -> Unit) {
+    AssistChip(onClick = onClick, label = { Text(label, fontSize = 11.sp) })
+}
