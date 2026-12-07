@@ -1,33 +1,55 @@
 # Hi3-NetTools
 
-A network discovery and penetration toolkit. A Python engine orchestrates proven
-network tools (nmap, scapy, mitmproxy, tcpdump, dnspython), driven from a web
-dashboard, a native Android app, or a CLI. Point it at networks and hosts you own
-or are authorized to test: it discovers, maps, fingerprints, scans for
-vulnerabilities, forges packets, and runs interception tooling.
+**Your network engineer in your pocket.**
 
-The engine runs wherever has the network: your laptop, a pentest VM, a drop box,
-or in Termux on an Android phone. The Android app has two modes. Network engine
-mode drives the full engine (all 23 modules) over its API. Standalone mode runs
-the core discovery tools natively on the device, with no server and no internet,
-for working on an isolated private network.
+Hi3-NetTools is a network discovery and penetration toolkit that runs two ways:
+as a **native Android app** you carry into the field, and as a **desktop project**
+(a web dashboard and a CLI) backed by a Python engine. Point it at networks and
+hosts you own or are authorized to test: it discovers, maps, fingerprints, scans
+for vulnerabilities, forges packets, and runs interception tooling.
+
+The Android app has two engine modes:
+
+- **Standalone** runs the core tools natively on the phone, with no server, no
+  internet, and no root. This is the "in your pocket" mode, for working on an
+  isolated or private network.
+- **Network engine** drives the full Python engine (all 23 modules) over its API.
+  The engine runs wherever has the network: on the phone in Termux, a laptop, a
+  pentest VM, or a drop box.
+
+The same Python engine powers the web dashboard and the `nettools` CLI on the
+desktop, so one tool registry drives every surface.
 
 This is an original project. It shares no code or branding with any other
 product, only the general idea of a network-analysis toolkit (the category nmap
 front-ends, cSploit, and bettercap live in).
 
 ```
-┌────────────────┐   HTTP + WebSocket   ┌──────────────────┐   subprocess / lib   ┌───────────────┐
-│ Web · Android  │ <─────────────────>  │  Nettools engine │ <──────────────────> │ nmap · scapy  │
-│     · CLI      │   jobs · live output │   (FastAPI)      │   streamed stdout    │ mitmproxy ... │
-└────────────────┘                      └──────────────────┘                      └───────────────┘
-      clients                      engine (laptop / VM / drop box / Termux)         orchestrated
+ Android app ─┬─ Standalone: tools run on the phone (offline, no root)
+              │
+              └─ Network mode ─┐
+ Web dashboard ────────────────┼──> Hi3-NetTools engine ──> nmap · scapy
+ CLI (nettools) ───────────────┘      (FastAPI, streamed)     mitmproxy · tcpdump
+                                   laptop / VM / drop box / Termux
 ```
 
 ## Screenshots
 
-The dashboard, with the inline help panel open and the three built-in themes
-(dark, light, and a dim-red "stealth" mode for the field):
+### The Android app
+
+A launcher grid of icon tiles grouped by category, with the offensive and
+engine-only tools under an Advanced section. Settings switches between standalone
+and network mode, picks a theme, and updates the app over the air. These are from
+standalone mode, running on-device with no server.
+
+| Home | A tool running | Settings |
+|------|----------------|----------|
+| ![Launcher grid home](docs/screenshots/app-home.png) | ![Network Info, live output](docs/screenshots/app-run.png) | ![Settings: engine mode, theme, updates](docs/screenshots/app-settings.png) |
+
+### The desktop dashboard
+
+With the inline help panel open and the three built-in themes (dark, light, and a
+dim-red "stealth" mode for the field):
 
 ![Dashboard, dark theme, Port Scan with help open](docs/screenshots/dashboard-dark.png)
 
@@ -41,7 +63,7 @@ The dashboard, with the inline help panel open and the three built-in themes
 |------|------|
 | `engine/`  | Python package `hi3_nettools`: tool modules, async job runner, FastAPI server, CLI |
 | `web/`     | Single-page dashboard (ink-dark / light / stealth-red themes) with built-in help |
-| `app/`     | Native Android app (Kotlin + Jetpack Compose), a client of the engine's API |
+| `app/`     | Native Android app (Kotlin + Jetpack Compose): a native on-device engine for standalone mode, plus a client of the Python engine's API for network mode |
 | `docs/`    | `API.md`, the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
 
 ## Tool suite
@@ -236,32 +258,34 @@ Settings persist in `~/.config/hi3-nettools/settings.json` (override with the
 
 ## Online help
 
-Every module ships its own help, available three ways from the same source (the
+Every module ships its own help, available four ways from the same source (the
 tool's `ToolSpec`):
 
+- Android app: the Help panel on each tool's detail screen.
 - Dashboard: the Help panel under each tool's header.
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.7
+## Status: v0.8
 
+- ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
+  category, with an Advanced section for the offensive/engine-only tools
+- ✅ Two engine modes switched in Settings: Standalone (12 tools running natively
+  on-device, no server, no root, fully offline) and Network engine (all 23 modules
+  via the API), plus in-app over-the-air updates from GitHub
+- ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
+  discover, traceroute, fingerprint, inventory, http, tls, whois, wol
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
-- ✅ Tool registry generates the CLI, dashboard, and help from one source
+- ✅ Tool registry generates the app, CLI, dashboard, and help from one source
 - ✅ Dependency probing (which engines are installed) surfaced in the UI
 - ✅ FastAPI server: REST jobs + WebSocket live output
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
-- ✅ Discovery, mapping, packet, capture, MITM, and exploitation tool suites
 - ✅ System module: settings, version check, and over-the-air update
-- ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
+- ✅ Online help on every module (app, CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
 - ✅ 23 modules, including netinfo, asset inventory (OUI+hostname), HTTP/TLS probes,
   WHOIS, Wake-on-LAN, Metasploit RPC, credential brute (hydra), and credential dissection
-- ✅ Native Android app (Kotlin/Compose), two modes switched in Settings:
-  Network engine (all 23 modules via the API) and Standalone (12 tools running
-  natively on-device, with no server, no root, and fully offline), with in-app updates
-- ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
-  discover, traceroute, fingerprint, inventory, http, tls, whois, wol
-- 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
-  credential/session capture dissectors, scheduled scans, result diffing
+- 🔲 Roadmap: SSH terminal, AI-assisted assessment, saved-session history & export
+  (JSON/CSV), topology graph view, scheduled scans, result diffing
 
 See `docs/API.md` for the API and `docs/USER_GUIDE.md` for the manual.
 
