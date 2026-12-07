@@ -27,7 +27,7 @@ class DnsSpoof(NetTool):
         doc="""
         Sniffs DNS queries on an interface and, for names matching a glob (e.g.
         *.example.com or *), injects a forged A-record reply pointing at an address
-        you choose — redirecting the victim to a host under your control. Works only
+        you choose, redirecting the victim to a host under your control. Works only
         while you are in-path, so run `mitm` first. Needs root. Authorized targets
         only.
         """,

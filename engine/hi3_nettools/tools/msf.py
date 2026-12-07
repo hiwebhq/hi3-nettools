@@ -28,15 +28,15 @@ class Msf(NetTool):
         doc="""
         Talks to a running Metasploit RPC daemon (msfrpcd).
 
-        action=search  — list modules matching `query` (name, CVE, platform…).
-        action=exploit — run `module` against `target`: sets RHOSTS (and RPORT /
+        action=search: list modules matching `query` (name, CVE, platform…).
+        action=exploit: run `module` against `target`: sets RHOSTS (and RPORT /
                          PAYLOAD if given), executes, and reports the job and any
                          session that opens.
-        action=sessions — list currently open sessions.
+        action=sessions: list currently open sessions.
 
         Start the daemon first:  msfrpcd -P <password> -S -a 127.0.0.1
         Provide its password via the `password` param or MSF_RPC_PASSWORD. This is a
-        real exploitation path — authorized targets only.
+        real exploitation path. Authorized targets only.
         """,
         params=[
             Param("action", ParamType.CHOICE, default="search",

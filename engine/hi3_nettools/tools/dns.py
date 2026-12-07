@@ -16,7 +16,7 @@ class Dns(NetTool):
         summary="Resolve DNS records (A/AAAA/MX/NS/TXT/…) or do a reverse PTR lookup.",
         doc="""
         Queries DNS for a name and record type, or does a reverse (PTR) lookup of an
-        IP. Optionally target a specific resolver instead of the system one — handy
+        IP. Optionally target a specific resolver instead of the system one, handy
         for comparing what different DNS servers return, or confirming a dnsspoof.
         """,
         requires=["dnspython"],

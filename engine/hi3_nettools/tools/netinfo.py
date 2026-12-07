@@ -31,7 +31,7 @@ class NetInfo(NetTool):
         network to orient yourself before scanning.
 
         With public_ip set, it also fetches the public egress IP from an external
-        service (api.ipify.org) — that reveals your public IP to that service, so
+        service (api.ipify.org). That reveals your public IP to that service, so
         turn it off on sensitive engagements.
         """,
         params=[

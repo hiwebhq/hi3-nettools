@@ -26,7 +26,7 @@ class Inventory(NetTool):
         needs_root=True,
         doc="""
         Sends ARP requests across a subnet and, for every host that answers, resolves
-        the MAC's hardware vendor (OUI) and the reverse-DNS hostname — producing an
+        the MAC's hardware vendor (OUI) and the reverse-DNS hostname, producing an
         asset inventory. Vendor names come from scapy's local manufacturer database
         when present; enable online_vendor to fall back to macvendors.com for any the
         local DB misses (an external request per unknown MAC).

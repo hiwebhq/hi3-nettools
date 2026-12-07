@@ -37,7 +37,7 @@ class Settings(NetTool):
         HI3_NETTOOLS_CONFIG environment variable) so an over-the-air update never
         overwrites them.
 
-        The update channel controls where `update` pulls from — see the `update`
+        The update channel controls where `update` pulls from. See the `update`
         module's help.
         """,
     )
@@ -75,7 +75,7 @@ class Version(NetTool):
         Prints the installed version, then queries the active update channel for the
         latest available version and whether an update is waiting.
 
-        This does not change anything — use the `update` module to apply one.
+        This does not change anything. Use the `update` module to apply one.
         """,
     )
 
@@ -104,8 +104,8 @@ class Update(NetTool):
         Pulls and applies the latest version from the active update channel
         (configure it in `settings`):
 
-        * git    — pulls the installed checkout's remote branch (--ff-only).
-        * github — checks out the latest GitHub Release tag of the configured
+        * git: pulls the installed checkout's remote branch (--ff-only).
+        * github: checks out the latest GitHub Release tag of the configured
                    owner/repo.
 
         Options:

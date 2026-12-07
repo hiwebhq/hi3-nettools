@@ -38,7 +38,7 @@ class Creds(NetTool):
         USER/PASS. Run `mitm` first so the target's traffic flows through this host;
         then start this on the same interface.
 
-        Only sees cleartext — TLS-encrypted traffic shows the host (via SNI/HTTP
+        Only sees cleartext. TLS-encrypted traffic shows the host (via SNI/HTTP
         CONNECT) but not contents. Needs root. Authorized targets only. Cancel the
         job to stop.
         """,

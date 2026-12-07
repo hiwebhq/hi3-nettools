@@ -1,21 +1,20 @@
 # Hi3-Nettools
 
-A network discovery and penetration toolkit: a **Python engine** that
-orchestrates proven network tools (nmap, scapy, mitmproxy, tcpdump, dnspython),
-driven from a **web dashboard**, a **native Android app**, or a **CLI**. Point it
-at networks and hosts you own or are authorized to test — it discovers, maps,
-fingerprints, scans for vulnerabilities, forges packets, and runs interception
-tooling.
+A network discovery and penetration toolkit. A Python engine orchestrates proven
+network tools (nmap, scapy, mitmproxy, tcpdump, dnspython), driven from a web
+dashboard, a native Android app, or a CLI. Point it at networks and hosts you own
+or are authorized to test: it discovers, maps, fingerprints, scans for
+vulnerabilities, forges packets, and runs interception tooling.
 
-The engine runs wherever has the network — your laptop, a pentest VM, a drop box,
-or **in Termux on an Android phone**. The Android app has two modes: a **network
-engine** mode that drives the full engine (all 19 modules) over its API, and a
-**standalone** mode whose core discovery tools run **natively on the device with
-no server and no internet** — for working on an isolated private network.
+The engine runs wherever has the network: your laptop, a pentest VM, a drop box,
+or in Termux on an Android phone. The Android app has two modes. Network engine
+mode drives the full engine (all 19 modules) over its API. Standalone mode runs
+the core discovery tools natively on the device, with no server and no internet,
+for working on an isolated private network.
 
-This is an original, clean-room project. It shares no code or branding with any
-other product — only the general idea of a network-analysis toolkit (the
-category nmap front-ends, cSploit, and bettercap live in).
+This is an original project. It shares no code or branding with any other
+product, only the general idea of a network-analysis toolkit (the category nmap
+front-ends, cSploit, and bettercap live in).
 
 ```
 ┌────────────────┐   HTTP + WebSocket   ┌──────────────────┐   subprocess / lib   ┌───────────────┐
@@ -30,7 +29,7 @@ category nmap front-ends, cSploit, and bettercap live in).
 The dashboard, with the inline help panel open and the three built-in themes
 (dark, light, and a dim-red "stealth" mode for the field):
 
-![Dashboard — dark theme, Port Scan with help open](docs/screenshots/dashboard-dark.png)
+![Dashboard, dark theme, Port Scan with help open](docs/screenshots/dashboard-dark.png)
 
 | Light | Stealth |
 |-------|---------|
@@ -40,48 +39,48 @@ The dashboard, with the inline help panel open and the three built-in themes
 
 | Path | What |
 |------|------|
-| `engine/`  | Python package `hi3_nettools` — tool modules, async job runner, FastAPI server, CLI |
+| `engine/`  | Python package `hi3_nettools`: tool modules, async job runner, FastAPI server, CLI |
 | `web/`     | Single-page dashboard (ink-dark / light / stealth-red themes) with built-in help |
-| `app/`     | Native Android app (Kotlin + Jetpack Compose) — a client of the engine's API |
-| `docs/`    | `API.md` — the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
+| `app/`     | Native Android app (Kotlin + Jetpack Compose), a client of the engine's API |
+| `docs/`    | `API.md`, the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
 
 ## Tool suite
 
-Each tool is a module registered in one place; the CLI and dashboard are both
-generated from that registry, so adding a tool surfaces it everywhere — in the
+Each tool is a module registered in one place. The CLI and dashboard are
+generated from that registry, so adding a tool surfaces it everywhere: in the
 navigation, the CLI, and the help system.
 
 **Discovery & diagnostics** (safe/active)
-- **netinfo** — this host's interfaces, gateway, DNS, routes, ARP, public IP
-- **ping** — reachability + RTT (wraps system `ping`)
-- **traceroute** — hop-by-hop path (wraps `traceroute` / `tracert`)
-- **dns** — forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
-- **discover** — map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
-- **inventory** — ARP scan → IP + MAC + vendor (OUI) + hostname asset list
-- **portscan** — TCP/UDP port scan of a host or range (nmap)
+- `netinfo`: this host's interfaces, gateway, DNS, routes, ARP, public IP
+- `ping`: reachability + RTT (wraps system `ping`)
+- `traceroute`: hop-by-hop path (wraps `traceroute` / `tracert`)
+- `dns`: forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
+- `discover`: map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
+- `inventory`: ARP scan into IP + MAC + vendor (OUI) + hostname asset list
+- `portscan`: TCP/UDP port scan of a host or range (nmap)
 
 **Mapping & fingerprinting** (active)
-- **fingerprint** — OS + service/version detection (nmap `-O -sV`)
-- **vulnscan** — known-vuln checks via nmap NSE `vuln` category
+- `fingerprint`: OS + service/version detection (nmap `-O -sV`)
+- `vulnscan`: known-vuln checks via nmap NSE `vuln` category
 
-**Offensive / testing** (active — authorized targets only)
-- **forge** — craft & send TCP/UDP/ICMP packets (scapy)
-- **capture** — capture traffic to PCAP (tcpdump / scapy)
-- **mitm** — ARP-spoof interception + HTTP proxy hand-off (scapy + mitmproxy)
-- **dnsspoof** — answer DNS queries with forged records during a MITM
-- **creds** — live dissection of sniffed traffic for cleartext creds/cookies/HTTP
+**Offensive / testing** (active, authorized targets only)
+- `forge`: craft & send TCP/UDP/ICMP packets (scapy)
+- `capture`: capture traffic to PCAP (tcpdump / scapy)
+- `mitm`: ARP-spoof interception + HTTP proxy hand-off (scapy + mitmproxy)
+- `dnsspoof`: answer DNS queries with forged records during a MITM
+- `creds`: live dissection of sniffed traffic for cleartext creds/cookies/HTTP
 
-**Exploitation** (active — authorized targets only)
-- **msf** — search Metasploit modules and launch exploits via `msfrpcd`
-- **bruteforce** — online credential testing (SSH/FTP/RDP/…) via THC-hydra
+**Exploitation** (active, authorized targets only)
+- `msf`: search Metasploit modules and launch exploits via `msfrpcd`
+- `bruteforce`: online credential testing (SSH/FTP/RDP/…) via THC-hydra
 
 **System**
-- **settings** — view/change engine settings, including the update channel
-- **version** — report the installed version and check the channel for a newer one
-- **update** — update the toolkit over the air (git or GitHub Releases channel)
+- `settings`: view/change engine settings, including the update channel
+- `version`: report the installed version and check the channel for a newer one
+- `update`: update the toolkit over the air (git or GitHub Releases channel)
 
-> All tools ship in a single build. There is no attack/recon gate — this is an
-> internal, authorized testing tool. See **Legal / ethics** below.
+> All tools ship in a single build. There is no attack/recon gate; this is an
+> internal, authorized testing tool. See Legal / ethics below.
 
 ## Install
 
@@ -110,7 +109,7 @@ nettools serve --host 0.0.0.0 --port 8787
 ```
 
 The dashboard groups tools by category, dots each by risk, renders a form from
-the tool's parameters, streams output live, and shows per-module **Help** inline.
+the tool's parameters, streams output live, and shows per-module Help inline.
 
 **CLI**
 
@@ -125,20 +124,20 @@ nettools run fingerprint --target 192.168.1.10
 ```
 
 Tools that send raw packets or sniff (`forge`, `capture`, `mitm`, `dnsspoof`)
-need elevated privileges — run those under `sudo` (or grant the capability).
+need elevated privileges; run those under `sudo` (or grant the capability).
 
 ## Android app
 
 A native Kotlin/Jetpack Compose app (in `app/`) in the same Hi3 look as the
 dashboard (dark/light/stealth). It lists every module grouped by category, renders
 each tool's parameter form and help, runs jobs, and streams output live. It has
-**two engine modes**, switched in **Settings**:
+two engine modes, switched in Settings:
 
 ### Standalone mode (no server, fully offline)
 
-Tools run **natively on the device** — pure-Kotlin networking, no Python, no
-server, no internet. Ideal for an isolated/private network. These modules run
-standalone, **without root**:
+Tools run natively on the device: pure-Kotlin networking, no Python, no server,
+no internet. This suits an isolated or private network. These modules run
+standalone, without root:
 
 > `netinfo` · `ping` · `dns` (built-in resolver client) · `portscan` (TCP
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
@@ -147,17 +146,17 @@ standalone, **without root**:
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
 MAC/vendor depends on `/proc/net/arp` access. The raw-packet and heavy-engine
 modules (`forge`, `capture`, `mitm`, `dnsspoof`, `creds`, `vulnscan`, `msf`,
-`bruteforce`) **can't** run unprivileged on-device — they appear in the list but
-are marked "needs network engine." That's an Android constraint (raw sockets and
+`bruteforce`) can't run unprivileged on-device; they appear in the list but are
+marked "needs network engine." That's an Android constraint (raw sockets and
 pcap need root; nmap/Metasploit/hydra are external engines), not a missing
 feature.
 
 ### Network engine mode (all 19 modules)
 
-Drives the Python engine over its REST + WebSocket API — the full offensive/root
-toolkit. The engine runs either on the phone or on a host:
+Drives the Python engine over its REST + WebSocket API: the full offensive/root
+toolkit. The engine runs either on the phone or on a host.
 
-**On-device via Termux:** run the engine in **Termux** and point the app at
+On-device via Termux: run the engine in Termux and point the app at
 `http://127.0.0.1:8787`.
 
 ```bash
@@ -167,14 +166,14 @@ pip install -e /path/to/hi3-nettools/engine
 nettools serve           # engine now listening on 127.0.0.1:8787
 ```
 
-Then open the app → it connects to the local engine. For tools that need raw
+Then open the app and it connects to the local engine. For tools that need raw
 sockets (scapy/tcpdump), Termux must have the capability (typically a rooted
 device), exactly as on any host.
 
-**Remote host:** run `nettools serve --host 0.0.0.0` on your pentest box and set
-the engine URL in the app's **Settings** to `http://<box-ip>:8787`.
+Remote host: run `nettools serve --host 0.0.0.0` on your pentest box and set the
+engine URL in the app's Settings to `http://<box-ip>:8787`.
 
-**Build the app** (needs JDK 17 + Android SDK with `platforms;android-35`):
+Build the app (needs JDK 17 and the Android SDK with `platforms;android-35`):
 
 ```bash
 cd app
@@ -188,8 +187,8 @@ The debug build is verified compiling (AGP 8.7.3 / Gradle 8.11.1 / Compose BOM
 
 ## Updating over the air
 
-Hi3-Nettools can update itself. Check and apply from the CLI or the **System →
-Update** module in the dashboard:
+Hi3-Nettools can update itself. Check and apply from the CLI or the System →
+Update module in the dashboard:
 
 ```bash
 nettools run version               # current vs. latest on the active channel
@@ -197,15 +196,15 @@ nettools run update --check_only true
 nettools run update                # pull the update
 ```
 
-The update **channel** is configurable and backend-agnostic — it is not tied to
-any one host:
+The update channel is configurable and backend-agnostic. It is not tied to any
+one host:
 
-- `git` (default) — pulls from the git remote of the installed checkout. Works
-  against any remote (self-hosted or GitHub).
-- `github` — compares the installed version to the latest GitHub **Release** of
-  a repo you name, then checks out that tag.
+- `git` (default): pulls from the git remote of the installed checkout. Works
+  against any remote, self-hosted or GitHub.
+- `github`: compares the installed version to the latest GitHub Release of a repo
+  you name, then checks out that tag.
 
-Set the channel with the **settings** module:
+Set the channel with the settings module:
 
 ```bash
 nettools run settings                                   # show current settings
@@ -217,30 +216,30 @@ Settings persist in `~/.config/hi3-nettools/settings.json` (override with the
 
 ## Online help
 
-Every module ships its own help. It is available three ways from the same
-source (the tool's `ToolSpec`):
+Every module ships its own help, available three ways from the same source (the
+tool's `ToolSpec`):
 
-- **Dashboard** — the **Help** panel under each tool's header.
-- **CLI** — `nettools help <module>`, or `nettools help` for the index.
-- **API** — each tool in `GET /api/tools` carries a `doc` field.
+- Dashboard: the Help panel under each tool's header.
+- CLI: `nettools help <module>`, or `nettools help` for the index.
+- API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status — v0.5
+## Status: v0.5
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
-- ✅ Tool registry → CLI, dashboard, and help all generated from one source
+- ✅ Tool registry generates the CLI, dashboard, and help from one source
 - ✅ Dependency probing (which engines are installed) surfaced in the UI
 - ✅ FastAPI server: REST jobs + WebSocket live output
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
 - ✅ Discovery, mapping, packet, capture, MITM, and exploitation tool suites
 - ✅ System module: settings, version check, and over-the-air update
 - ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
-- ✅ 19 modules — incl. netinfo, asset inventory (OUI+hostname), Metasploit RPC,
+- ✅ 19 modules, including netinfo, asset inventory (OUI+hostname), Metasploit RPC,
   credential brute (hydra), and live credential dissection
 - ✅ Native Android app (Kotlin/Compose), two modes switched in Settings:
-  **Network engine** (all 19 modules via the API) and **Standalone** (8 core
-  tools running natively on-device — no server, no root, fully offline)
+  Network engine (all 19 modules via the API) and Standalone (8 core tools
+  running natively on-device, with no server, no root, and fully offline)
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
-  discover, traceroute, fingerprint, inventory — CIDR/DNS logic runtime-verified
+  discover, traceroute, fingerprint, inventory. CIDR and DNS logic runtime-verified
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 
@@ -248,14 +247,14 @@ See `docs/API.md` for the API and `docs/USER_GUIDE.md` for the manual.
 
 ## License
 
-GPL-3.0-or-later (see `LICENSE`) — consistent with the GPL tooling the engine
+GPL-3.0-or-later (see `LICENSE`), consistent with the GPL tooling the engine
 orchestrates (nmap, scapy).
 
 ## Legal / ethics
 
 Scanning, fingerprinting, packet injection, and traffic interception against
-systems you do not own or lack **explicit written authorization** to test is
-illegal in most jurisdictions. Hi3-Nettools is built for authorized penetration
-testing and your own infrastructure. You are responsible for staying within the
-scope of your engagement and the law. The offensive tools exist because the job
-needs them — that is not permission to point them anywhere.
+systems you do not own or lack explicit written authorization to test is illegal
+in most jurisdictions. Hi3-Nettools is built for authorized penetration testing
+and your own infrastructure. You are responsible for staying within the scope of
+your engagement and the law. The offensive tools are here because the work needs
+them. That is not permission to point them anywhere.

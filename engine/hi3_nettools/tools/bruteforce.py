@@ -26,7 +26,7 @@ class BruteForce(NetTool):
         doc="""
         Runs THC-hydra to try credentials against a network service. Give a single
         username (`username`) or a userlist file (`userlist`), and likewise a single
-        password (`password`) or a `passlist` file — at least one of each is required.
+        password (`password`) or a `passlist` file. At least one of each is required.
 
         Supported `service` values include ssh, ftp, rdp, smb, telnet, mysql,
         postgres, vnc, http-get. For http-post-form you must pass the form string

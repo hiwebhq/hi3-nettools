@@ -24,7 +24,7 @@ class Mitm(NetTool):
         summary="Intercept a target's traffic via ARP cache poisoning; restores on stop.",
         doc="""
         Poisons the ARP caches of a target and its gateway so their traffic flows
-        through this host — the basis for interception. Enable IP forwarding (the
+        through this host, the basis for interception. Enable IP forwarding (the
         tool prints the exact sysctl) so you relay rather than drop traffic, then
         point a transparent proxy (mitmproxy) at the flow, or run `capture` /
         `dnsspoof` alongside it. Cancelling the job restores both ARP caches. Needs

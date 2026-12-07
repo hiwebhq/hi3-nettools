@@ -18,7 +18,7 @@ class PortScan(NetTool):
         Scans a host (or range) for open ports with nmap. `ports` accepts a range
         (1-1024), a list (22,80,443), or 'top' for nmap's common ports; `fast` (-F)
         trims to the most common. UDP scans need root and are slow. This tells you
-        what's listening — follow with fingerprint for versions.
+        what's listening. Follow with fingerprint for versions.
         """,
         requires=["nmap"],
         params=[

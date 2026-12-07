@@ -17,7 +17,7 @@ class Ping(NetTool):
         summary="Check host reachability and measure round-trip time.",
         doc="""
         Sends ICMP echo requests to a host and reports each reply and its
-        round-trip time, then a loss/latency summary. Safe and unprivileged.
+        round-trip time, then a loss/latency summary. It is safe and needs no privileges.
         Use it first to confirm a target is up before scanning it.
         """,
         requires=["ping"],

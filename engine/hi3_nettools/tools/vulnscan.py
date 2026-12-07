@@ -18,7 +18,7 @@ class VulnScan(NetTool):
         Runs nmap's NSE scripts (default: the whole `vuln` category) to flag known
         vulnerabilities on a host's services. You can narrow `scripts` to a glob like
         http-vuln* or smb-vuln*. These checks can be slow and are active against the
-        target — results stream in as each script finishes.
+        target. Results stream in as each script finishes.
         """,
         requires=["nmap"],
         params=[
