@@ -25,7 +25,12 @@ function setTheme(name) {
 document.querySelectorAll("[data-theme-set]").forEach((b) =>
   b.addEventListener("click", () => setTheme(b.dataset.themeSet))
 );
-setTheme((() => { try { return localStorage.getItem("nt-theme") || "dark"; } catch (_) { return "dark"; } })());
+const QS = new URLSearchParams(location.search);
+setTheme((() => {
+  const q = QS.get("theme");
+  if (q && ["dark", "light", "stealth"].includes(q)) return q;
+  try { return localStorage.getItem("nt-theme") || "dark"; } catch (_) { return "dark"; }
+})());
 
 // ---- boot ------------------------------------------------------------------
 async function boot() {
@@ -37,6 +42,12 @@ async function boot() {
   $("#version").textContent = "v" + tools.version;
   renderEngines(engines);
   renderSidebar();
+  // Deep-link: ?tool=<id> opens a module (and its help) on load.
+  const wanted = QS.get("tool");
+  if (wanted && TOOLS.some((t) => t.id === wanted)) {
+    selectTool(wanted);
+    if (QS.has("help")) $("#tool-help").open = true;
+  }
 }
 
 function renderEngines(engines) {

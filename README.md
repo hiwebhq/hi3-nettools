@@ -21,6 +21,17 @@ category nmap front-ends, cSploit, and bettercap live in).
 └──────────────┘                      └──────────────────┘                      └───────────────┘
 ```
 
+## Screenshots
+
+The dashboard, with the inline help panel open and the three built-in themes
+(dark, light, and a dim-red "stealth" mode for the field):
+
+![Dashboard — dark theme, Port Scan with help open](docs/screenshots/dashboard-dark.png)
+
+| Light | Stealth |
+|-------|---------|
+| ![Light theme](docs/screenshots/dashboard-light.png) | ![Stealth theme](docs/screenshots/dashboard-stealth.png) |
+
 ## Layout
 
 | Path | What |
@@ -142,7 +153,7 @@ source (the tool's `ToolSpec`):
 - **CLI** — `nettools help <module>`, or `nettools help` for the index.
 - **API** — each tool in `GET /api/tools` carries a `doc` field.
 
-## Status — v0.1
+## Status — v0.2
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry → CLI, dashboard, and help all generated from one source
@@ -151,6 +162,7 @@ source (the tool's `ToolSpec`):
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
 - ✅ Discovery, mapping, packet, capture, and MITM tool suites
 - ✅ System module: settings, version check, and over-the-air update
+- ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 
