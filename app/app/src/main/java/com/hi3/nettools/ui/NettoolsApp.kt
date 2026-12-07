@@ -1,5 +1,6 @@
 package com.hi3.nettools.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,11 @@ private sealed interface Screen {
 @Composable
 fun NettoolsApp(vm: NettoolsViewModel) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+
+    // On Detail/Settings, the system Back button returns to Home instead of
+    // exiting the app (mirrors the toolbar back arrow). On Home it stays disabled
+    // so Back falls through and leaves the app as usual.
+    BackHandler(enabled = screen !is Screen.Home) { screen = Screen.Home }
 
     Scaffold(
         topBar = {
