@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
                 factory = object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                        NettoolsViewModel(prefs) as T
+                        NettoolsViewModel(prefs, applicationContext) as T
                 }
             )
             NettoolsTheme(themeMode = vm.themeMode) {

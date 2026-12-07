@@ -15,6 +15,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("theme", 0)
         set(v) = sp.edit().putInt("theme", v).apply()
 
+    /** true = standalone native on-device engine; false = network engine (API). */
+    var standalone: Boolean
+        get() = sp.getBoolean("standalone", false)
+        set(v) = sp.edit().putBoolean("standalone", v).apply()
+
     companion object {
         // Engine running in Termux on this device listens here by default.
         const val DEFAULT_URL = "http://127.0.0.1:8787"

@@ -87,9 +87,10 @@ private fun ToolList(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
 private fun EngineBar(vm: NettoolsViewModel) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp, 10.dp)) {
-            Text("engine v${vm.version} · ${vm.baseUrl}",
+            val mode = if (vm.standalone) "STANDALONE" else "NETWORK ENGINE"
+            Text("$mode · v${vm.version} · ${vm.modeLabel()}",
                 fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             val present = vm.engines.filterValues { it }.keys.joinToString(" · ")
             val missing = vm.engines.filterValues { !it }.keys.joinToString(" · ")

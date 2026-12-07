@@ -1,0 +1,633 @@
+package com.hi3.nettools.engine
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import com.hi3.nettools.model.Param
+import com.hi3.nettools.model.StreamEvent
+import com.hi3.nettools.model.Tool
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedReader
+import java.io.FileReader
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import kotlin.system.measureTimeMillis
+
+/**
+ * The standalone, on-device engine. Pure-Kotlin / JVM networking — no server, no
+ * root, works on an isolated private network. It implements the tools that can be
+ * done from an unprivileged app; the rest are listed but marked as needing the
+ * network engine (raw sockets / external tools / root), so the catalog stays
+ * honest and the UI explains what runs where.
+ */
+class NativeEngine(private val context: Context) {
+
+    private val tools: Map<String, NativeTool> = buildList {
+        add(netinfo()); add(ping()); add(dns()); add(portscan())
+        add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
+    }.associateBy { it.spec.id }
+
+    /** Full catalog: native tools (available) + engine-only tools (greyed). */
+    fun specs(): List<Tool> = tools.values.map { it.spec } + ENGINE_ONLY
+
+    fun capabilities(): Map<String, Boolean> = mapOf(
+        "on-device" to true,
+        "tcp-sockets" to true,
+        "system-ping" to hasSystemPing(),
+        "root" to false,
+    )
+
+    fun run(id: String, params: Map<String, String>): Flow<StreamEvent> {
+        val tool = tools[id]
+        return flow {
+            if (tool == null) {
+                emit(StreamEvent("error",
+                    "‘$id’ needs the network engine — switch to Network Engine mode in Settings"))
+                return@flow
+            }
+            try {
+                tool.run(this, params)
+            } catch (e: Exception) {
+                emit(StreamEvent("error", "${e.javaClass.simpleName}: ${e.message}"))
+            }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    // ---- helpers exposed to tools -----------------------------------------
+
+    private fun linkProps(): LinkProperties? {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return null
+        val net = cm.activeNetwork ?: return null
+        return cm.getLinkProperties(net)
+    }
+
+    private fun systemDnsServers(): List<InetAddress> = linkProps()?.dnsServers ?: emptyList()
+
+    // =======================================================================
+    // Native tools
+    // =======================================================================
+
+    private fun netinfo() = NativeTool(
+        spec = tool("netinfo", "Network Info", "discovery", "safe",
+            "Show this device's interfaces, gateway, DNS, and ARP neighbours.",
+            doc = "Reads the device's own network state via Android APIs: interface " +
+                "addresses, the default gateway, DNS resolvers, and the ARP table " +
+                "(/proc/net/arp when readable). Fully offline. No root.",
+            params = listOf()),
+    ) { _ ->
+        line("hostname: ${runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("?")}")
+        line("")
+        line("=== interfaces ===")
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.inetAddresses.hasMoreElements() }
+            .forEach { nif ->
+                val addrs = nif.inetAddresses.toList().joinToString(", ") { it.hostAddress ?: "" }
+                val mac = nif.hardwareAddress?.joinToString(":") { "%02x".format(it) } ?: ""
+                line("${nif.name}  mtu=${runCatching { nif.mtu }.getOrDefault(0)}  $addrs" +
+                    if (mac.isNotEmpty()) "  [$mac]" else "")
+            }
+        val lp = linkProps()
+        line("")
+        line("=== gateway / routes ===")
+        lp?.routes?.forEach { r ->
+            val via = r.gateway?.hostAddress?.let { "  via $it" } ?: ""
+            val def = if (r.isDefaultRoute) "  (default)" else ""
+            line("${r.destination}$via$def")
+        } ?: line("; route info unavailable")
+        line("")
+        line("=== dns ===")
+        val dns = lp?.dnsServers.orEmpty()
+        if (dns.isEmpty()) line("; no DNS servers reported") else dns.forEach { line(it.hostAddress ?: "") }
+        lp?.domains?.let { if (it.isNotBlank()) line("search: $it") }
+        line("")
+        line("=== arp table ===")
+        readArp().let { rows ->
+            if (rows.isEmpty()) line("; /proc/net/arp empty or unreadable on this device")
+            else rows.forEach { line("${it.ip}\t${it.mac}\t${it.device}") }
+        }
+        result("interfaces + gateway + dns reported")
+    }
+
+    private fun ping() = NativeTool(
+        spec = tool("ping", "Ping", "discovery", "safe",
+            "Check host reachability and round-trip time.",
+            doc = "Uses the JVM's reachability check (ICMP where the OS allows it, " +
+                "otherwise a TCP probe). Fully on-device. No root.",
+            params = listOf(
+                p("target", required = true, help = "Host or IP.", ph = "192.168.1.1"),
+                p("count", "int", default = "4", help = "Echo attempts."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val count = pr["count"]?.toIntOrNull() ?: 4
+        val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+            err("cannot resolve $target"); return@NativeTool
+        }
+        line("PING $target (${addr.hostAddress})")
+        var ok = 0; var totalMs = 0L
+        for (i in 1..count) {
+            currentCoroutineContext().ensureActive()
+            var reachable = false
+            val ms = measureTimeMillis { reachable = runCatching { addr.isReachable(2000) }.getOrDefault(false) }
+            if (reachable) { ok++; totalMs += ms; line("reply from ${addr.hostAddress}: seq=$i time=${ms}ms") }
+            else line("request $i: timeout")
+        }
+        val loss = ((count - ok) * 100.0 / count)
+        line("--- $target statistics ---")
+        line("$count sent, $ok received, ${"%.0f".format(loss)}% loss" +
+            if (ok > 0) ", avg ${totalMs / ok}ms" else "")
+        result("$ok/$count replied")
+    }
+
+    private fun dns() = NativeTool(
+        spec = tool("dns", "DNS Lookup", "discovery", "safe",
+            "Resolve DNS records (A/AAAA/MX/NS/TXT/CNAME/SOA/PTR).",
+            doc = "A built-in DNS client that queries your network's resolver directly " +
+                "over UDP — works offline against a private/internal DNS server. Set a " +
+                "server to override the system resolver. No root.",
+            params = listOf(
+                p("name", required = true, help = "Name, or IP for PTR.", ph = "host.internal"),
+                p("record", "choice", default = "A",
+                    choices = listOf("A", "AAAA", "MX", "NS", "TXT", "CNAME", "SOA", "PTR"),
+                    help = "Record type."),
+                p("server", help = "Resolver IP (default: system DNS).", ph = "192.168.1.1"),
+            )),
+    ) { pr ->
+        val name = pr["name"].orEmpty()
+        if (name.isBlank()) { err("name is required"); return@NativeTool }
+        val rtype = pr["record"]?.ifBlank { "A" } ?: "A"
+        val server = pr["server"]?.ifBlank { null }
+            ?: systemDnsServers().firstOrNull()?.hostAddress
+            ?: run { err("no DNS server known — set one explicitly"); return@NativeTool }
+        line("; @$server  $rtype  $name")
+        val qname = if (rtype == "PTR") ptrName(name) else name
+        val records = runCatching { DnsClient.query(server, qname, rtype) }.getOrElse {
+            err("${it.javaClass.simpleName}: ${it.message}"); return@NativeTool
+        }
+        if (records.isEmpty()) line("; no records") else records.forEach { line("$qname\t$rtype\t$it") }
+        result("${records.size} record(s)")
+    }
+
+    private fun portscan() = NativeTool(
+        spec = tool("portscan", "Port Scan", "discovery", "active",
+            "TCP connect-scan a host for open ports.",
+            doc = "A parallel TCP connect scan — fully native, no root. `ports` takes a " +
+                "range (1-1024), a list (22,80,443), or 'top'. UDP scanning needs the " +
+                "network engine (raw sockets).",
+            params = listOf(
+                p("target", required = true, ph = "192.168.1.10"),
+                p("ports", default = "1-1024", help = "Range, list, or 'top'."),
+                p("timeout_ms", "int", default = "600", help = "Per-port connect timeout."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+            err("cannot resolve $target"); return@NativeTool }
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 600
+        val ports = parsePorts(pr["ports"]?.ifBlank { "1-1024" } ?: "1-1024")
+        line("; scanning ${ports.size} ports on ${addr.hostAddress}")
+        val open = scanPorts(addr, ports, timeout)
+        if (open.isEmpty()) line("; no open ports found")
+        else open.sorted().forEach { line("$it/tcp\topen\t${serviceName(it)}") }
+        result("${open.size} open port(s)")
+    }
+
+    private fun discover() = NativeTool(
+        spec = tool("discover", "Network Discovery", "discovery", "active",
+            "Sweep a subnet for live hosts.",
+            doc = "Reachability-sweeps a subnet (CIDR) in parallel and lists responders " +
+                "with reverse-DNS names. Native, no root. Capped at 1024 hosts.",
+            params = listOf(
+                p("cidr", required = true, help = "Subnet in CIDR.", ph = "192.168.1.0/24"),
+                p("timeout_ms", "int", default = "500", help = "Per-host timeout."),
+            )),
+    ) { pr ->
+        val cidr = pr["cidr"].orEmpty()
+        if (cidr.isBlank()) { err("cidr is required"); return@NativeTool }
+        val hosts = runCatching { cidrHosts(cidr, cap = 1024) }.getOrElse {
+            err(it.message ?: "bad CIDR"); return@NativeTool }
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 500
+        line("; sweeping ${hosts.size} addresses …")
+        val live = sweep(hosts, timeout)
+        live.forEach { ip ->
+            val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault(ip)
+            line("$ip\t${if (host != ip) host else ""}")
+        }
+        result("${live.size} host(s) up")
+    }
+
+    private fun traceroute() = NativeTool(
+        spec = tool("traceroute", "Traceroute", "discovery", "safe",
+            "Trace the path to a host (best-effort, via the system ping).",
+            doc = "Builds a hop list by invoking the device's own ping binary with " +
+                "increasing TTL. Works without root on many devices but some restrict " +
+                "it — if you see no hops, use the network engine's traceroute.",
+            params = listOf(
+                p("target", required = true, ph = "example.com"),
+                p("max_hops", "int", default = "20"),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        if (!hasSystemPing()) { err("no usable ping binary on this device — use the network engine"); return@NativeTool }
+        val maxHops = pr["max_hops"]?.toIntOrNull() ?: 20
+        val dest = runCatching { InetAddress.getByName(target).hostAddress }.getOrDefault(target)
+        line("traceroute to $target ($dest), $maxHops hops max")
+        for (ttl in 1..maxHops) {
+            currentCoroutineContext().ensureActive()
+            val hop = traceHop(target, ttl)
+            line("%2d  %s".format(ttl, hop ?: "*"))
+            if (hop == dest) break
+        }
+        result("done")
+    }
+
+    private fun fingerprint() = NativeTool(
+        spec = tool("fingerprint", "Service Banners", "mapping", "active",
+            "Grab banners from open ports to guess services (light).",
+            doc = "Connects to the given ports, reads any banner, and guesses the service " +
+                "from the port and banner text. This is lightweight service detection — " +
+                "it does NOT do OS detection or deep version probing; use the network " +
+                "engine's nmap-based fingerprint/vulnscan for that.",
+            params = listOf(
+                p("target", required = true, ph = "192.168.1.10"),
+                p("ports", default = "21,22,23,25,80,110,143,443,3306,3389,8080",
+                    help = "Ports to probe."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+            err("cannot resolve $target"); return@NativeTool }
+        val ports = parsePorts(pr["ports"]?.ifBlank { "80" } ?: "80")
+        val open = scanPorts(addr, ports, 800).sorted()
+        if (open.isEmpty()) { line("; no open ports to fingerprint"); result("0"); return@NativeTool }
+        for (port in open) {
+            currentCoroutineContext().ensureActive()
+            val banner = grabBanner(addr, port)
+            val svc = serviceName(port)
+            line("$port/tcp\t$svc" + if (banner.isNotBlank()) "\t${banner.take(120)}" else "")
+        }
+        result("${open.size} service(s)")
+    }
+
+    private fun inventory() = NativeTool(
+        spec = tool("inventory", "Asset Inventory", "discovery", "active",
+            "Sweep a subnet into IP + hostname + MAC (vendor where known).",
+            doc = "Sweeps the subnet, reverse-resolves hostnames, and reads MACs from the " +
+                "ARP table (/proc/net/arp) for responders, naming the vendor from a small " +
+                "built-in OUI table. ARP/MAC availability depends on the device (newer " +
+                "Android may restrict /proc/net); the network engine's ARP scan is more " +
+                "complete.",
+            params = listOf(
+                p("cidr", required = true, ph = "192.168.1.0/24"),
+                p("timeout_ms", "int", default = "500"),
+            )),
+    ) { pr ->
+        val cidr = pr["cidr"].orEmpty()
+        if (cidr.isBlank()) { err("cidr is required"); return@NativeTool }
+        val hosts = runCatching { cidrHosts(cidr, cap = 1024) }.getOrElse {
+            err(it.message ?: "bad CIDR"); return@NativeTool }
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 500
+        line("; sweeping ${hosts.size} addresses …")
+        val live = sweep(hosts, timeout)
+        val arp = readArp().associateBy { it.ip }
+        line("IP\tMAC\tVENDOR\tHOSTNAME")
+        live.forEach { ip ->
+            val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault("")
+            val mac = arp[ip]?.mac ?: ""
+            val vendor = if (mac.isNotBlank()) ouiVendor(mac) else ""
+            line("$ip\t$mac\t$vendor\t${if (host != ip) host else ""}")
+        }
+        result("${live.size} host(s)")
+    }
+
+    // ---- shared scanning primitives ---------------------------------------
+
+    private suspend fun scanPorts(addr: InetAddress, ports: List<Int>, timeout: Int): List<Int> =
+        coroutineScope {
+            val sem = Semaphore(128)
+            ports.map { port ->
+                async {
+                    sem.withPermit {
+                        currentCoroutineContext().ensureActive()
+                        if (tcpOpen(addr, port, timeout)) port else null
+                    }
+                }
+            }.mapNotNull { it.await() }
+        }
+
+    private suspend fun sweep(ips: List<String>, timeout: Int): List<String> = coroutineScope {
+        val sem = Semaphore(128)
+        ips.map { ip ->
+            async {
+                sem.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    val addr = InetAddress.getByName(ip)
+                    val up = runCatching { addr.isReachable(timeout) }.getOrDefault(false) ||
+                        tcpOpen(addr, 80, timeout) || tcpOpen(addr, 443, timeout) ||
+                        tcpOpen(addr, 22, timeout)
+                    if (up) ip else null
+                }
+            }
+        }.mapNotNull { it.await() }.sortedBy { ipKey(it) }
+    }
+
+    private fun tcpOpen(addr: InetAddress, port: Int, timeout: Int): Boolean =
+        runCatching {
+            Socket().use { it.connect(InetSocketAddress(addr, port), timeout); true }
+        }.getOrDefault(false)
+
+    private fun grabBanner(addr: InetAddress, port: Int): String = runCatching {
+        Socket().use { s ->
+            s.connect(InetSocketAddress(addr, port), 800)
+            s.soTimeout = 800
+            // Nudge HTTP so it replies with headers.
+            if (port == 80 || port == 8080) s.getOutputStream().write("HEAD / HTTP/1.0\r\n\r\n".toByteArray())
+            val buf = ByteArray(256)
+            val n = runCatching { s.getInputStream().read(buf) }.getOrDefault(-1)
+            if (n > 0) String(buf, 0, n).trim().replace("\r", " ").replace("\n", " ") else ""
+        }
+    }.getOrDefault("")
+
+    private suspend fun traceHop(target: String, ttl: Int): String? = withTimeoutOrNull(4000) {
+        runCatching {
+            val p = ProcessBuilder(pingBinary(), "-c", "1", "-W", "1", "-t", "$ttl", target)
+                .redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            // "From 10.0.0.1 icmp_seq=1 Time to live exceeded" or final "64 bytes from x:"
+            Regex("""From (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
+                ?: Regex("""from (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
+        }.getOrNull()
+    }
+
+    private fun readArp(): List<ArpRow> = runCatching {
+        BufferedReader(FileReader("/proc/net/arp")).useLines { lines ->
+            lines.drop(1).mapNotNull { l ->
+                val f = l.trim().split(Regex("\\s+"))
+                if (f.size >= 6 && f[3] != "00:00:00:00:00:00") ArpRow(f[0], f[3], f[5]) else null
+            }.toList()
+        }
+    }.getOrDefault(emptyList())
+
+    private fun hasSystemPing(): Boolean = java.io.File(pingBinary()).exists()
+    private fun pingBinary(): String =
+        listOf("/system/bin/ping", "/system/xbin/ping").firstOrNull { java.io.File(it).exists() }
+            ?: "ping"
+
+    // ---- small helpers -----------------------------------------------------
+
+    private data class ArpRow(val ip: String, val mac: String, val device: String)
+
+    companion object {
+        const val VERSION = "0.5.0-native"
+
+        /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
+        private val ENGINE_ONLY: List<Tool> = listOf(
+            engineOnly("vulnscan", "Vulnerability Scan", "mapping", "active",
+                "nmap NSE vuln scripts — needs the network engine."),
+            engineOnly("forge", "Packet Forge", "packet", "offensive",
+                "Raw TCP/UDP/ICMP crafting — needs raw sockets (network engine / root)."),
+            engineOnly("capture", "Packet Capture", "capture", "offensive",
+                "PCAP capture — needs tcpdump + root (network engine)."),
+            engineOnly("mitm", "MITM (ARP spoof)", "mitm", "offensive",
+                "ARP-spoof interception — needs raw sockets/root (network engine)."),
+            engineOnly("dnsspoof", "DNS Spoof", "mitm", "offensive",
+                "Forged DNS answers — needs raw sockets/root (network engine)."),
+            engineOnly("creds", "Credential Sniffer", "mitm", "offensive",
+                "Live traffic dissection — needs sniffing/root (network engine)."),
+            engineOnly("msf", "Metasploit RPC", "exploit", "offensive",
+                "Metasploit exploits — needs msfrpcd (network engine)."),
+            engineOnly("bruteforce", "Credential Brute", "exploit", "offensive",
+                "THC-hydra — needs the network engine."),
+        )
+    }
+}
+
+/** A native tool: its spec plus a suspend runner that emits events. */
+class NativeTool(
+    val spec: Tool,
+    val run: suspend FlowCollector<StreamEvent>.(Map<String, String>) -> Unit,
+)
+
+// ---- event + spec builders (top-level so tools read cleanly) --------------
+
+private suspend fun FlowCollector<StreamEvent>.line(s: String) = emit(StreamEvent("line", s))
+private suspend fun FlowCollector<StreamEvent>.err(s: String) = emit(StreamEvent("error", s))
+private suspend fun FlowCollector<StreamEvent>.result(s: String) = emit(StreamEvent("result", s))
+
+private fun p(
+    name: String, type: String = "string", label: String = name.replaceFirstChar { it.uppercase() },
+    help: String = "", required: Boolean = false, default: String? = null,
+    choices: List<String> = emptyList(), ph: String = "",
+) = Param(name, type, label, help, required, default, choices, ph)
+
+private fun tool(
+    id: String, name: String, category: String, danger: String, summary: String,
+    doc: String, params: List<Param>,
+) = Tool(id, name, category, danger, summary, doc, needsRoot = false,
+    requires = emptyList(), missing = emptyList(), params = params)
+
+private fun engineOnly(id: String, name: String, category: String, danger: String, summary: String) =
+    Tool(id, name, category, danger, summary,
+        doc = "This module runs only in Network Engine mode. Switch modes in Settings.",
+        needsRoot = false, requires = listOf("network engine"),
+        missing = listOf("network engine"), params = emptyList())
+
+// ---- parsing / addressing helpers -----------------------------------------
+
+private fun parsePorts(spec: String): List<Int> {
+    if (spec.equals("top", true)) return listOf(21, 22, 23, 25, 53, 80, 110, 139, 143,
+        443, 445, 993, 995, 1723, 3306, 3389, 5900, 8080)
+    val out = sortedSetOf<Int>()
+    for (part in spec.split(",")) {
+        val t = part.trim()
+        if (t.isEmpty()) continue
+        if ("-" in t) {
+            val (a, b) = t.split("-", limit = 2)
+            val lo = a.trim().toIntOrNull() ?: continue
+            val hi = b.trim().toIntOrNull() ?: continue
+            for (x in lo..hi) if (x in 1..65535) out.add(x)
+        } else t.toIntOrNull()?.let { if (it in 1..65535) out.add(it) }
+    }
+    return out.toList()
+}
+
+private fun cidrHosts(cidr: String, cap: Int): List<String> {
+    val (base, bitsStr) = cidr.split("/", limit = 2).let {
+        if (it.size == 2) it[0] to it[1] else it[0] to "32"
+    }
+    val bits = bitsStr.toIntOrNull() ?: throw IllegalArgumentException("bad prefix")
+    val baseAddr = InetAddress.getByName(base.trim())
+    require(baseAddr is Inet4Address) { "only IPv4 CIDR supported in standalone mode" }
+    val baseInt = ipToInt(baseAddr)
+    val hostBits = 32 - bits
+    if (hostBits < 0 || hostBits > 24) throw IllegalArgumentException("prefix out of range (max /8 span)")
+    val size = (1L shl hostBits)
+    val network = baseInt and (0xFFFFFFFF.toInt() shl hostBits)
+    val out = ArrayList<String>()
+    var i = if (hostBits == 0) 0L else 1L            // skip network addr for real subnets
+    val last = if (hostBits == 0) 0L else size - 2   // skip broadcast
+    while (i <= last && out.size < cap) {
+        out.add(intToIp(network + i.toInt()))
+        i++
+    }
+    return out
+}
+
+private fun ipToInt(a: InetAddress): Int {
+    val b = a.address
+    return (b[0].toInt() and 0xFF shl 24) or (b[1].toInt() and 0xFF shl 16) or
+        (b[2].toInt() and 0xFF shl 8) or (b[3].toInt() and 0xFF)
+}
+
+private fun intToIp(v: Int): String =
+    "${v ushr 24 and 0xFF}.${v ushr 16 and 0xFF}.${v ushr 8 and 0xFF}.${v and 0xFF}"
+
+private fun ipKey(ip: String): Long =
+    ip.split(".").fold(0L) { acc, o -> (acc shl 8) or (o.toLongOrNull() ?: 0L) }
+
+private fun ptrName(ip: String): String =
+    ip.split(".").reversed().joinToString(".") + ".in-addr.arpa"
+
+private fun serviceName(port: Int): String = when (port) {
+    21 -> "ftp"; 22 -> "ssh"; 23 -> "telnet"; 25 -> "smtp"; 53 -> "dns"; 80 -> "http"
+    110 -> "pop3"; 139 -> "netbios"; 143 -> "imap"; 443 -> "https"; 445 -> "smb"
+    993 -> "imaps"; 995 -> "pop3s"; 3306 -> "mysql"; 3389 -> "rdp"; 5900 -> "vnc"
+    8080 -> "http-alt"; else -> ""
+}
+
+/** Tiny OUI table — common vendors; offline best-effort. */
+private val OUI = mapOf(
+    "fc:fb:fb" to "Cisco", "00:1a:11" to "Google", "3c:5a:b4" to "Google",
+    "d8:eb:97" to "TP-Link", "50:c7:bf" to "TP-Link", "b8:27:eb" to "Raspberry Pi",
+    "dc:a6:32" to "Raspberry Pi", "e4:5f:01" to "Raspberry Pi", "00:0c:29" to "VMware",
+    "00:50:56" to "VMware", "08:00:27" to "VirtualBox", "00:1c:42" to "Parallels",
+    "f0:18:98" to "Apple", "a4:83:e7" to "Apple", "ac:de:48" to "Apple",
+    "00:1b:63" to "Apple", "d0:03:4b" to "Apple", "00:25:9c" to "Cisco-Linksys",
+    "c0:56:27" to "Belkin", "00:18:0a" to "Cisco Meraki", "e0:cb:bc" to "Samsung",
+    "00:16:6c" to "Samsung", "f4:f5:d8" to "Google", "18:b4:30" to "Nest",
+)
+
+private fun ouiVendor(mac: String): String =
+    OUI[mac.lowercase().split(":").take(3).joinToString(":")] ?: ""
+
+/**
+ * Minimal UDP DNS client — enough for the common record types, working against
+ * any resolver (including a private/internal one) with no external dependency.
+ */
+private object DnsClient {
+    fun query(server: String, name: String, type: String): List<String> {
+        val qtype = typeCode(type)
+        val id = (Math.random() * 65535).toInt()
+        val query = buildQuery(id, name, qtype)
+        DatagramSocket().use { sock ->
+            sock.soTimeout = 4000
+            val dst = InetAddress.getByName(server)
+            sock.send(DatagramPacket(query, query.size, dst, 53))
+            val buf = ByteArray(2048)
+            val resp = DatagramPacket(buf, buf.size)
+            sock.receive(resp)
+            val records = parse(buf, resp.length, qtype)
+            val truncated = (buf[2].toInt() and 0x02) != 0   // TC bit in the flags
+            if (records.isEmpty() && truncated) {
+                throw IllegalStateException(
+                    "response truncated (record too large for UDP) — TCP queries aren't " +
+                        "supported in standalone mode; use the network engine for this record")
+            }
+            return records
+        }
+    }
+
+    private fun typeCode(t: String) = when (t.uppercase()) {
+        "A" -> 1; "NS" -> 2; "CNAME" -> 5; "SOA" -> 6; "PTR" -> 12
+        "MX" -> 15; "TXT" -> 16; "AAAA" -> 28; else -> 1
+    }
+
+    private fun buildQuery(id: Int, name: String, qtype: Int): ByteArray {
+        val out = ArrayList<Byte>()
+        fun u16(v: Int) { out.add((v ushr 8).toByte()); out.add(v.toByte()) }
+        u16(id); u16(0x0100); u16(1); u16(0); u16(0); u16(0)
+        for (label in name.trim('.').split(".")) {
+            out.add(label.length.toByte()); label.forEach { out.add(it.code.toByte()) }
+        }
+        out.add(0); u16(qtype); u16(1)
+        return out.toByteArray()
+    }
+
+    private fun parse(buf: ByteArray, len: Int, qtype: Int): List<String> {
+        fun u16(o: Int) = (buf[o].toInt() and 0xFF shl 8) or (buf[o + 1].toInt() and 0xFF)
+        val ancount = u16(6)
+        var off = 12
+        // Skip the question.
+        off = skipName(buf, off); off += 4
+        val out = ArrayList<String>()
+        repeat(ancount) {
+            off = skipName(buf, off)
+            val type = u16(off); val rdlen = u16(off + 8); val rd = off + 10
+            when (type) {
+                1 -> out.add((0..3).joinToString(".") { (buf[rd + it].toInt() and 0xFF).toString() })
+                28 -> out.add((0 until 16 step 2).joinToString(":") {
+                    "%x".format(u16(rd + it))
+                })
+                5, 2, 12 -> out.add(readName(buf, rd).first)
+                15 -> out.add("${u16(rd)} ${readName(buf, rd + 2).first}")
+                16 -> { val tl = buf[rd].toInt() and 0xFF; out.add(String(buf, rd + 1, tl)) }
+                6 -> {
+                    val (mname, o2) = readName(buf, rd)
+                    val (rname, _) = readName(buf, o2)
+                    out.add("$mname $rname")
+                }
+            }
+            off = rd + rdlen
+        }
+        return out
+    }
+
+    private fun skipName(buf: ByteArray, start: Int): Int {
+        var o = start
+        while (true) {
+            val b = buf[o].toInt() and 0xFF
+            if (b == 0) return o + 1
+            if (b and 0xC0 == 0xC0) return o + 2
+            o += b + 1
+        }
+    }
+
+    private fun readName(buf: ByteArray, start: Int): Pair<String, Int> {
+        val parts = ArrayList<String>()
+        var o = start; var jumped = false; var after = start
+        while (true) {
+            val b = buf[o].toInt() and 0xFF
+            if (b == 0) { if (!jumped) after = o + 1; break }
+            if (b and 0xC0 == 0xC0) {
+                val ptr = (b and 0x3F shl 8) or (buf[o + 1].toInt() and 0xFF)
+                if (!jumped) after = o + 2
+                o = ptr; jumped = true
+            } else {
+                parts.add(String(buf, o + 1, b)); o += b + 1
+            }
+        }
+        return parts.joinToString(".") to after
+    }
+}

@@ -8,9 +8,10 @@ fingerprints, scans for vulnerabilities, forges packets, and runs interception
 tooling.
 
 The engine runs wherever has the network — your laptop, a pentest VM, a drop box,
-or **in Termux on an Android phone**. The Android app is a native client of the
-engine's API, so with the engine in Termux on the same device you get a
-self-contained, on-device Android toolkit.
+or **in Termux on an Android phone**. The Android app has two modes: a **network
+engine** mode that drives the full engine (all 19 modules) over its API, and a
+**standalone** mode whose core discovery tools run **natively on the device with
+no server and no internet** — for working on an isolated private network.
 
 This is an original, clean-room project. It shares no code or branding with any
 other product — only the general idea of a network-analysis toolkit (the
@@ -128,14 +129,36 @@ need elevated privileges — run those under `sudo` (or grant the capability).
 
 ## Android app
 
-A native Kotlin/Jetpack Compose app (in `app/`) that drives the engine over its
-REST + WebSocket API, in the same Hi3 look as the dashboard (dark/light/stealth).
-It lists every module grouped by category, renders each tool's parameter form and
-help, runs jobs, and streams output live. It is a thin client — all 19 modules,
-the help text, and OTA come from the engine.
+A native Kotlin/Jetpack Compose app (in `app/`) in the same Hi3 look as the
+dashboard (dark/light/stealth). It lists every module grouped by category, renders
+each tool's parameter form and help, runs jobs, and streams output live. It has
+**two engine modes**, switched in **Settings**:
 
-**Self-contained, on-device (recommended):** run the engine in **Termux** on the
-phone and point the app at `http://127.0.0.1:8787`.
+### Standalone mode (no server, fully offline)
+
+Tools run **natively on the device** — pure-Kotlin networking, no Python, no
+server, no internet. Ideal for an isolated/private network. These modules run
+standalone, **without root**:
+
+> `netinfo` · `ping` · `dns` (built-in resolver client) · `portscan` (TCP
+> connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
+> banners) · `inventory`\*
+
+`*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
+MAC/vendor depends on `/proc/net/arp` access. The raw-packet and heavy-engine
+modules (`forge`, `capture`, `mitm`, `dnsspoof`, `creds`, `vulnscan`, `msf`,
+`bruteforce`) **can't** run unprivileged on-device — they appear in the list but
+are marked "needs network engine." That's an Android constraint (raw sockets and
+pcap need root; nmap/Metasploit/hydra are external engines), not a missing
+feature.
+
+### Network engine mode (all 19 modules)
+
+Drives the Python engine over its REST + WebSocket API — the full offensive/root
+toolkit. The engine runs either on the phone or on a host:
+
+**On-device via Termux:** run the engine in **Termux** and point the app at
+`http://127.0.0.1:8787`.
 
 ```bash
 # In Termux on the phone:
@@ -148,7 +171,7 @@ Then open the app → it connects to the local engine. For tools that need raw
 sockets (scapy/tcpdump), Termux must have the capability (typically a rooted
 device), exactly as on any host.
 
-**Remote engine:** run `nettools serve --host 0.0.0.0` on your pentest box and set
+**Remote host:** run `nettools serve --host 0.0.0.0` on your pentest box and set
 the engine URL in the app's **Settings** to `http://<box-ip>:8787`.
 
 **Build the app** (needs JDK 17 + Android SDK with `platforms;android-35`):
@@ -201,7 +224,7 @@ source (the tool's `ToolSpec`):
 - **CLI** — `nettools help <module>`, or `nettools help` for the index.
 - **API** — each tool in `GET /api/tools` carries a `doc` field.
 
-## Status — v0.4
+## Status — v0.5
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry → CLI, dashboard, and help all generated from one source
@@ -213,8 +236,11 @@ source (the tool's `ToolSpec`):
 - ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
 - ✅ 19 modules — incl. netinfo, asset inventory (OUI+hostname), Metasploit RPC,
   credential brute (hydra), and live credential dissection
-- ✅ Native Android app (Kotlin/Compose) — client of the engine's API; runs the
-  engine in Termux on-device for a self-contained toolkit (debug build verified)
+- ✅ Native Android app (Kotlin/Compose), two modes switched in Settings:
+  **Network engine** (all 19 modules via the API) and **Standalone** (8 core
+  tools running natively on-device — no server, no root, fully offline)
+- ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
+  discover, traceroute, fingerprint, inventory — CIDR/DNS logic runtime-verified
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 
