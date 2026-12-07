@@ -15,6 +15,11 @@ class Traceroute(NetTool):
         category=Category.DISCOVERY,
         danger=Danger.SAFE,
         summary="Trace the network path and latency to each hop toward a host.",
+        doc="""
+        Shows each router (hop) between you and the target and the latency to it,
+        by sending packets with increasing TTL. Useful for locating where a path
+        breaks or slows, and for mapping the route to a target's network.
+        """,
         requires=["traceroute"],
         params=[
             Param("target", required=True, help="Hostname or IP to trace.",

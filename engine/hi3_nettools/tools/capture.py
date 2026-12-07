@@ -22,6 +22,13 @@ class Capture(NetTool):
         category=Category.CAPTURE,
         danger=Danger.OFFENSIVE,
         summary="Capture live traffic to a PCAP file (tcpdump) with a BPF filter.",
+        doc="""
+        Captures live traffic on an interface to a .pcap file (under captures/ by
+        default) using tcpdump, narrowed by a BPF filter such as `tcp port 80` or
+        `host 192.168.1.10`. Stops after N packets, or runs until you cancel the job.
+        Open the resulting file in Wireshark. Needs root. Most useful while `mitm` is
+        redirecting a target's traffic through this host.
+        """,
         requires=["tcpdump"],
         needs_root=True,
         params=[

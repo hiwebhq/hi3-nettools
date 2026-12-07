@@ -8,6 +8,7 @@ const CAT_LABELS = {
   packet: "Packet",
   capture: "Capture",
   mitm: "MITM",
+  system: "System",
 };
 const DANGER_DOT = { safe: "safe", active: "active-d", offensive: "offensive" };
 
@@ -82,9 +83,42 @@ function selectTool(id) {
   const badge = $("#tool-danger");
   badge.className = "badge " + current.danger;
   badge.textContent = current.danger;
+  renderHelp(current);
   renderForm(current);
   $("#console").textContent = "";
   setState("");
+}
+
+function renderHelp(tool) {
+  const wrap = $("#tool-help");
+  const body = $("#tool-help-body");
+  const doc = (tool.doc || "").trim();
+  if (!doc && !(tool.params || []).length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  // Render the doc as paragraphs; append a parameter reference.
+  const paras = doc
+    .split(/\n\s*\n/)
+    .map((p) => `<p>${p.replace(/\s*\n\s*/g, " ").trim()}</p>`)
+    .join("");
+  const params = (tool.params || [])
+    .map((p) => {
+      const meta = [
+        p.required ? "required" : "",
+        p.choices && p.choices.length ? p.choices.filter(Boolean).join(" | ") : "",
+        p.default != null && p.default !== "" ? `default: ${p.default}` : "",
+      ].filter(Boolean).join(", ");
+      return `<li><code>${p.name}</code>${meta ? ` <span class="pmeta">(${meta})</span>` : ""}` +
+             `${p.help ? ` — ${p.help}` : ""}</li>`;
+    })
+    .join("");
+  const engines = (tool.requires || []).length
+    ? `<p class="help-engines">Engines: ${tool.requires.join(", ")}` +
+      `${tool.needs_root ? " · needs root" : ""}</p>`
+    : (tool.needs_root ? `<p class="help-engines">Needs root</p>` : "");
+  body.innerHTML = paras + engines + (params ? `<p>Parameters:</p><ul>${params}</ul>` : "");
 }
 
 function renderForm(tool) {

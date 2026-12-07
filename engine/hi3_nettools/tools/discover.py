@@ -14,6 +14,12 @@ class Discover(NetTool):
         category=Category.DISCOVERY,
         danger=Danger.ACTIVE,
         summary="Sweep a subnet for live hosts and build a map of what's up.",
+        doc="""
+        Ping-sweeps a subnet (nmap -sn) to list which hosts are up, without scanning
+        ports. On the local link, ARP mode (-PR) is faster and more reliable but
+        needs root. Start an engagement here, then portscan/fingerprint the hosts
+        it finds.
+        """,
         requires=["nmap"],
         params=[
             Param("cidr", required=True, help="Subnet in CIDR, or a host range.",

@@ -24,6 +24,13 @@ class DnsSpoof(NetTool):
         category=Category.MITM,
         danger=Danger.OFFENSIVE,
         summary="Reply to DNS queries for matching names with a forged A record.",
+        doc="""
+        Sniffs DNS queries on an interface and, for names matching a glob (e.g.
+        *.example.com or *), injects a forged A-record reply pointing at an address
+        you choose — redirecting the victim to a host under your control. Works only
+        while you are in-path, so run `mitm` first. Needs root. Authorized targets
+        only.
+        """,
         requires=["scapy"],
         needs_root=True,
         params=[

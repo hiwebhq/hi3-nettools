@@ -19,6 +19,7 @@ class Category(str, enum.Enum):
     PACKET = "packet"            # forge
     CAPTURE = "capture"          # capture (pcap)
     MITM = "mitm"                # mitm, dnsspoof
+    SYSTEM = "system"            # settings, version, update (OTA)
 
 
 class Danger(str, enum.Enum):
@@ -80,6 +81,7 @@ class ToolSpec:
     params: list[Param] = field(default_factory=list)
     requires: list[str] = field(default_factory=list)   # engine ids, see deps.py
     needs_root: bool = False
+    doc: str = ""   # long-form help, shown by the help system (CLI/dashboard/API)
 
     def to_dict(self) -> dict:
         return {
@@ -91,6 +93,7 @@ class ToolSpec:
             "params": [p.to_dict() for p in self.params],
             "requires": self.requires,
             "needs_root": self.needs_root,
+            "doc": self.doc.strip(),
         }
 
 

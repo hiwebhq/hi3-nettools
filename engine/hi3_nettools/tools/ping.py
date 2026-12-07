@@ -15,6 +15,11 @@ class Ping(NetTool):
         category=Category.DISCOVERY,
         danger=Danger.SAFE,
         summary="Check host reachability and measure round-trip time.",
+        doc="""
+        Sends ICMP echo requests to a host and reports each reply and its
+        round-trip time, then a loss/latency summary. Safe and unprivileged.
+        Use it first to confirm a target is up before scanning it.
+        """,
         requires=["ping"],
         params=[
             Param("target", required=True, help="Hostname or IP to ping.",

@@ -7,9 +7,8 @@ own or are authorized to test — it discovers, maps, fingerprints, scans for
 vulnerabilities, forges packets, and runs interception tooling, all from the box
 it runs on.
 
-Unlike its sibling [Hi3-Hackflip](../hi3-hackflip) — an ESP32 + phone rig for
-*wireless/RF* work — Hi3-Nettools has no separate hardware. The tools run on the
-host that already has the network: your laptop, a pentest VM, or a drop box.
+The tools run on the host that already has the network: your laptop, a pentest
+VM, or a drop box. There is no separate hardware.
 
 This is an original, clean-room project. It shares no code or branding with any
 other product — only the general idea of a network-analysis toolkit (the
@@ -27,30 +26,36 @@ category nmap front-ends, cSploit, and bettercap live in).
 | Path | What |
 |------|------|
 | `engine/`  | Python package `hi3_nettools` — tool modules, async job runner, FastAPI server, CLI |
-| `web/`     | Single-page dashboard (Hi3 visual identity: ink-dark / light / stealth-red) |
+| `web/`     | Single-page dashboard (ink-dark / light / stealth-red themes) with built-in help |
 | `docs/`    | `API.md` — the HTTP/WS API spec (single source of truth) · `USER_GUIDE.md` |
 
-## Tool suite — v0.1
+## Tool suite
 
 Each tool is a module registered in one place; the CLI and dashboard are both
-generated from that registry, so adding a tool surfaces it everywhere.
+generated from that registry, so adding a tool surfaces it everywhere — in the
+navigation, the CLI, and the help system.
 
 **Discovery & diagnostics** (safe, no special privileges)
-- ✅ **ping** — reachability + RTT (wraps system `ping`)
-- ✅ **traceroute** — hop-by-hop path (wraps `traceroute` / `tracert`)
-- ✅ **dns** — forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
-- ✅ **discover** — map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
-- ✅ **portscan** — TCP/UDP port scan of a host or range (nmap)
+- **ping** — reachability + RTT (wraps system `ping`)
+- **traceroute** — hop-by-hop path (wraps `traceroute` / `tracert`)
+- **dns** — forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
+- **discover** — map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
+- **portscan** — TCP/UDP port scan of a host or range (nmap)
 
 **Mapping & fingerprinting** (active)
-- ✅ **fingerprint** — OS + service/version detection (nmap `-O -sV`)
-- ✅ **vulnscan** — known-vuln checks via nmap NSE `vuln` category
+- **fingerprint** — OS + service/version detection (nmap `-O -sV`)
+- **vulnscan** — known-vuln checks via nmap NSE `vuln` category
 
 **Offensive / testing** (active — authorized targets only)
-- ✅ **forge** — craft & send TCP/UDP/ICMP packets (scapy)
-- ✅ **capture** — capture traffic to PCAP (tcpdump / scapy)
-- ✅ **mitm** — ARP-spoof interception + HTTP proxy (scapy + mitmproxy)
-- ✅ **dnsspoof** — answer DNS queries with forged records during a MITM
+- **forge** — craft & send TCP/UDP/ICMP packets (scapy)
+- **capture** — capture traffic to PCAP (tcpdump / scapy)
+- **mitm** — ARP-spoof interception + HTTP proxy hand-off (scapy + mitmproxy)
+- **dnsspoof** — answer DNS queries with forged records during a MITM
+
+**System**
+- **settings** — view/change engine settings, including the update channel
+- **version** — report the installed version and check the channel for a newer one
+- **update** — update the toolkit over the air (git or GitHub Releases channel)
 
 > All tools ship in a single build. There is no attack/recon gate — this is an
 > internal, authorized testing tool. See **Legal / ethics** below.
@@ -81,10 +86,15 @@ nettools serve                     # http://127.0.0.1:8787
 nettools serve --host 0.0.0.0 --port 8787
 ```
 
+The dashboard groups tools by category, dots each by risk, renders a form from
+the tool's parameters, streams output live, and shows per-module **Help** inline.
+
 **CLI**
 
 ```bash
 nettools list                      # all tools, categories, and engine status
+nettools help                      # the help index
+nettools help portscan             # full help for one module
 nettools run ping --target 1.1.1.1
 nettools run discover --cidr 192.168.1.0/24
 nettools run portscan --target 192.168.1.10 --ports 1-1024
@@ -94,15 +104,53 @@ nettools run fingerprint --target 192.168.1.10
 Tools that send raw packets or sniff (`forge`, `capture`, `mitm`, `dnsspoof`)
 need elevated privileges — run those under `sudo` (or grant the capability).
 
+## Updating over the air
+
+Hi3-Nettools can update itself. Check and apply from the CLI or the **System →
+Update** module in the dashboard:
+
+```bash
+nettools run version               # current vs. latest on the active channel
+nettools run update --check_only true
+nettools run update                # pull the update
+```
+
+The update **channel** is configurable and backend-agnostic — it is not tied to
+any one host:
+
+- `git` (default) — pulls from the git remote of the installed checkout. Works
+  against any remote (self-hosted or GitHub).
+- `github` — compares the installed version to the latest GitHub **Release** of
+  a repo you name, then checks out that tag.
+
+Set the channel with the **settings** module:
+
+```bash
+nettools run settings                                   # show current settings
+nettools run settings --update_channel github --update_source hiwebhq/hi3-nettools
+```
+
+Settings persist in `~/.config/hi3-nettools/settings.json` (override with the
+`HI3_NETTOOLS_CONFIG` environment variable), so an update never overwrites them.
+
+## Online help
+
+Every module ships its own help. It is available three ways from the same
+source (the tool's `ToolSpec`):
+
+- **Dashboard** — the **Help** panel under each tool's header.
+- **CLI** — `nettools help <module>`, or `nettools help` for the index.
+- **API** — each tool in `GET /api/tools` carries a `doc` field.
+
 ## Status — v0.1
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
-- ✅ Tool registry → CLI and dashboard auto-generated from one source
+- ✅ Tool registry → CLI, dashboard, and help all generated from one source
 - ✅ Dependency probing (which engines are installed) surfaced in the UI
 - ✅ FastAPI server: REST jobs + WebSocket live output
-- ✅ Dashboard: category nav, per-tool param forms, live console, 3 themes
-- ✅ Five discovery/diagnostic tools wired end-to-end
-- ✅ Fingerprint, vulnscan, forge, capture, mitm, dnsspoof modules
+- ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
+- ✅ Discovery, mapping, packet, capture, and MITM tool suites
+- ✅ System module: settings, version check, and over-the-air update
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 

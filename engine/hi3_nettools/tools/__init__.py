@@ -12,4 +12,5 @@ from . import (  # noqa: F401
     capture,
     mitm,
     dnsspoof,
+    system,
 )

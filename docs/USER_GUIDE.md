@@ -89,6 +89,49 @@ proxy (mitmproxy) at the flow. **Stop** restores both ARP caches. Root.
 **dnsspoof** — while in-path, answers DNS queries matching a glob (e.g.
 `*.example.com`) with a forged A record. Root.
 
+## System: settings, version, update
+
+**settings** — run with no arguments to print the current settings; pass fields
+to change them. Stored at `~/.config/hi3-nettools/settings.json` (override with
+`HI3_NETTOOLS_CONFIG`), so updates never overwrite them.
+
+```bash
+nettools run settings
+nettools run settings --update_channel github --update_source hiwebhq/hi3-nettools
+nettools run settings --theme stealth
+```
+
+**version** — print the installed version and check the active channel for a
+newer one (read-only).
+
+**update** — update the toolkit over the air:
+
+```bash
+nettools run update --check_only true    # report only
+nettools run update                      # apply
+nettools run update --to v0.2.0          # pin a tag/ref
+```
+
+Update **channels** (set via `settings`):
+- `git` (default) — pulls the installed checkout's remote branch (`--ff-only`).
+  Works against any git remote.
+- `github` — compares the installed version to the configured repo's latest
+  **Release** tag, then checks that tag out.
+
+Restart `nettools` after an update to load the new code.
+
+## Online help
+
+Every module carries its own help, from one source:
+
+```bash
+nettools help              # index of all modules
+nettools help portscan     # full help for one module
+```
+
+In the dashboard, open the **Help** panel under any tool's header. Over the API,
+each tool in `GET /api/tools` includes a `doc` field.
+
 ## A typical flow
 
 1. `discover --cidr 10.0.0.0/24` → find live hosts.

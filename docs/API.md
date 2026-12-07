@@ -41,13 +41,19 @@ Which external engines are installed on the host.
   "tools": [
     {
       "id": "ping", "name": "Ping", "category": "discovery", "danger": "safe",
-      "summary": "...", "needs_root": false, "requires": ["ping"],
+      "summary": "...", "doc": "long-form help (the help system)",
+      "needs_root": false, "requires": ["ping"],
       "missing": [], "params": [ { "name": "target", "type": "string", ... } ]
     }
   ]
 }
 ```
 `missing` lists required engines not installed; the dashboard disables those tools.
+`doc` is the module's full help text, shown by the dashboard's Help panel and by
+`nettools help <module>`.
+
+The System modules (`settings`, `version`, `update`) are ordinary tools on this
+API — start them with `POST /api/jobs` like any other and stream their output.
 
 ### `POST /api/jobs`
 Start a job. Body:

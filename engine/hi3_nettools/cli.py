@@ -35,6 +35,47 @@ def _cmd_list(_args) -> int:
     return 0
 
 
+def _cmd_help(args) -> int:
+    if not args.tool:
+        print(f"Hi3-Nettools {__version__} — help\n")
+        print("Run `nettools help <module>` for full help on one module.\n")
+        cat = None
+        for tool in registry.all_tools():
+            s = tool.spec
+            if s.category.value != cat:
+                cat = s.category.value
+                print(f"  [{cat}]")
+            print(f"    {s.id:<12} {s.summary}")
+        print("\nUsage: nettools run <module> --key value …")
+        return 0
+    tool = registry.get(args.tool)
+    if tool is None:
+        print(f"unknown module: {args.tool!r} (try `nettools help`)", file=sys.stderr)
+        return 2
+    s = tool.spec
+    print(f"{s.name}  ({s.id})")
+    print(f"  category : {s.category.value}")
+    print(f"  risk     : {_DANGER_TAG[s.danger]}" + ("   (needs root)" if s.needs_root else ""))
+    if s.requires:
+        miss = missing(s.requires)
+        print(f"  engines  : {', '.join(s.requires)}" + (f"   MISSING: {', '.join(miss)}" if miss else ""))
+    print(f"\n{s.summary}")
+    if s.doc:
+        print("\n" + "\n".join(line.strip() for line in s.doc.strip().splitlines()))
+    if s.params:
+        print("\nParameters:")
+        for p in s.params:
+            req = " (required)" if p.required else ""
+            dflt = f" [default: {p.default}]" if p.default not in (None, "") else ""
+            ch = f" {{{'|'.join(p.choices)}}}" if p.choices else ""
+            print(f"  --{p.name}{ch}{req}{dflt}")
+            if p.help:
+                print(f"      {p.help}")
+    print(f"\nExample: nettools run {s.id}" +
+          "".join(f" --{p.name} <{p.name}>" for p in s.params if p.required))
+    return 0
+
+
 def _cmd_run(args) -> int:
     tool = registry.get(args.tool)
     if tool is None:
@@ -100,6 +141,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list", help="list tools and engine status").set_defaults(fn=_cmd_list)
+
+    ph = sub.add_parser("help", help="help index, or full help for one module")
+    ph.add_argument("tool", nargs="?")
+    ph.set_defaults(fn=_cmd_help)
 
     pr = sub.add_parser("run", help="run a tool: nettools run <tool> --key value …")
     pr.add_argument("tool")

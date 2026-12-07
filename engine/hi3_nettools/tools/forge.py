@@ -17,6 +17,12 @@ class Forge(NetTool):
         category=Category.PACKET,
         danger=Danger.OFFENSIVE,
         summary="Build and send custom TCP/UDP/ICMP packets and show replies.",
+        doc="""
+        Crafts and sends raw packets with scapy — TCP (with any flag combination),
+        UDP, or ICMP — and shows what comes back. Useful for probing firewall
+        behaviour (e.g. a bare SYN), testing how a service reacts to odd input, or
+        hand-building a packet nmap won't. Needs root. Authorized targets only.
+        """,
         requires=["scapy"],
         needs_root=True,
         params=[

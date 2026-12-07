@@ -14,6 +14,12 @@ class VulnScan(NetTool):
         category=Category.MAPPING,
         danger=Danger.ACTIVE,
         summary="Run nmap NSE 'vuln' scripts to flag known weaknesses on a host.",
+        doc="""
+        Runs nmap's NSE scripts (default: the whole `vuln` category) to flag known
+        vulnerabilities on a host's services. You can narrow `scripts` to a glob like
+        http-vuln* or smb-vuln*. These checks can be slow and are active against the
+        target — results stream in as each script finishes.
+        """,
         requires=["nmap"],
         params=[
             Param("target", required=True, help="Host to scan.",

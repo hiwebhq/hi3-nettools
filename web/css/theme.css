@@ -1,4 +1,4 @@
-/* Hi3-Nettools visual identity — a sibling to Hi3-Hackflip.
+/* Hi3-Nettools visual identity.
    Sky-blue accent on deep GitHub-ink in dark mode; clean blue-on-white light
    mode; a dim-red-on-true-black Stealth mode for low-profile field ops. */
 
@@ -167,6 +167,30 @@ body {
 .badge.active { color: var(--active); }
 .badge.offensive { color: var(--offensive); }
 .badge:empty { display: none; }
+
+/* ---- help panel ---- */
+.tool-help {
+  margin-top: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.3rem 0.9rem;
+}
+.tool-help[open] { padding-bottom: 0.9rem; }
+.tool-help summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--accent);
+  padding: 0.5rem 0;
+  user-select: none;
+}
+.help-body { font-size: 0.86rem; color: var(--text-dim); line-height: 1.55; }
+.help-body p { margin: 0.4rem 0; }
+.help-body code { color: var(--accent-2); font-family: var(--mono); font-size: 0.82rem; }
+.help-body ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.help-body li { margin: 0.2rem 0; }
+.help-body .pmeta { color: var(--outline); }
+.help-engines { font-family: var(--mono); font-size: 0.76rem; color: var(--outline); }
 
 /* ---- param form ---- */
 .param-form {

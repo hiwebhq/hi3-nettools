@@ -14,6 +14,12 @@ class Fingerprint(NetTool):
         category=Category.MAPPING,
         danger=Danger.ACTIVE,
         summary="Identify a host's OS and the versions of services it runs.",
+        doc="""
+        Runs nmap service/version detection (-sV) and OS detection (-O) against a
+        host to identify what software and operating system it runs. OS detection
+        needs root (raw packets). Limit to specific ports to go faster. Use the
+        versions it reports to drive vulnscan.
+        """,
         requires=["nmap"],
         needs_root=True,  # OS detection (-O) needs raw sockets
         params=[
