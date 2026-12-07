@@ -5,6 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const CAT_LABELS = {
   discovery: "Discovery",
   mapping: "Mapping",
+  analysis: "Analysis",
   packet: "Packet",
   capture: "Capture",
   mitm: "MITM",

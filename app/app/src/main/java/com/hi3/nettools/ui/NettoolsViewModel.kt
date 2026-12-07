@@ -38,6 +38,8 @@ class NettoolsViewModel(
     var themeMode by mutableStateOf(prefs.theme); private set
     var baseUrl by mutableStateOf(prefs.baseUrl); private set
     var standalone by mutableStateOf(prefs.standalone); private set
+    var assessApiKey by mutableStateOf(prefs.anthropicApiKey); private set
+    var assessModel by mutableStateOf(prefs.assessModel); private set
     var load by mutableStateOf<Load>(Load.Loading); private set
     var version by mutableStateOf(""); private set
     var tools by mutableStateOf<List<Tool>>(emptyList()); private set
@@ -91,6 +93,9 @@ class NettoolsViewModel(
     fun modeLabel(): String = engine.describe()
 
     fun setTheme(mode: Int) { themeMode = mode; prefs.theme = mode }
+
+    fun updateAssessKey(key: String) { assessApiKey = key.trim(); prefs.anthropicApiKey = assessApiKey }
+    fun chooseAssessModel(model: String) { assessModel = model; prefs.assessModel = model }
 
     fun switchStandalone(on: Boolean) {
         if (on == standalone) return

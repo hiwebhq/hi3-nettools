@@ -6,4 +6,4 @@ every capability is a :class:`~hi3_nettools.base.NetTool` that yields a stream o
 both built from the same :mod:`~hi3_nettools.registry`.
 """
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"

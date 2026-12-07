@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudOff
@@ -76,6 +77,7 @@ import com.hi3.nettools.ui.theme.Risk
 private val CATEGORY_ORDER = listOf(
     "discovery" to "Discovery",
     "mapping" to "Mapping",
+    "analysis" to "Analysis",
     "packet" to "Packet",
     "capture" to "Capture",
     "mitm" to "MITM",
@@ -107,6 +109,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "tls" -> Icons.Filled.Https
     "whois" -> Icons.Filled.Badge
     "wol" -> Icons.Filled.PowerSettingsNew
+    "assess" -> Icons.Filled.AutoAwesome
     "forge" -> Icons.Filled.Construction
     "capture" -> Icons.Filled.Download
     "mitm" -> Icons.AutoMirrored.Filled.AltRoute

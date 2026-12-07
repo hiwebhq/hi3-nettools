@@ -3,6 +3,7 @@ package com.hi3.nettools.engine
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
+import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.StreamEvent
 import com.hi3.nettools.model.Tool
@@ -41,6 +42,8 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import kotlin.system.measureTimeMillis
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The standalone, on-device engine. Pure-Kotlin / JVM networking — no server, no
@@ -51,10 +54,13 @@ import kotlin.system.measureTimeMillis
  */
 class NativeEngine(private val context: Context) {
 
+    private val prefs = Prefs(context)
+
     private val tools: Map<String, NativeTool> = buildList {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
+        add(assess())
     }.associateBy { it.spec.id }
 
     /** Full catalog: native tools (available) + engine-only tools (greyed). */
@@ -538,6 +544,131 @@ class NativeEngine(private val context: Context) {
         result("woke $macPretty")
     }
 
+    private fun assess() = NativeTool(
+        spec = tool("assess", "AI Assess", "analysis", "safe",
+            "Send scan findings to Claude for a plain-English risk assessment.",
+            doc = "Hands scan output to Claude and streams back an assessment in plain " +
+                "English: what the host looks like, what is exposed, and what to examine " +
+                "first. Give it findings by pasting a scan's output into 'findings', or " +
+                "pass a bare 'target' to run a quick top-ports sweep first and assess that. " +
+                "'focus' shapes the answer (summary, risks, remediation, report). The " +
+                "findings are sent to the Anthropic API for analysis, so only pass what " +
+                "you are comfortable sending there. Set the API key in Settings. Leave " +
+                "'model' blank to use the configured default (claude-haiku-5-5).",
+            params = listOf(
+                p("findings", help = "Scan output to assess. Blank sweeps 'target' instead.",
+                    ph = "paste portscan / discover output"),
+                p("target", help = "A host to quick-sweep when no findings are given.",
+                    ph = "192.168.1.10"),
+                p("focus", "choice", default = "summary",
+                    choices = listOf("summary", "risks", "remediation", "report"),
+                    help = "What kind of assessment to produce."),
+                p("model", "choice", default = "",
+                    choices = listOf("", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"),
+                    help = "Blank uses the configured default."),
+                p("max_tokens", "int", default = "1024", help = "Cap on assessment length."),
+            )),
+    ) { pr ->
+        val key = prefs.anthropicApiKey
+        if (key.isBlank()) {
+            err("no Anthropic API key — set it in Settings (AI assessment)"); return@NativeTool
+        }
+        var findings = pr["findings"].orEmpty().trim()
+        val target = pr["target"].orEmpty().trim()
+        if (findings.isBlank() && target.isNotBlank()) {
+            line("; no findings given — quick-sweeping $target first")
+            val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+                err("cannot resolve $target"); return@NativeTool }
+            val open = scanPorts(addr, parsePorts("top"), 600).sorted()
+            val sb = StringBuilder("Quick TCP port sweep of $target (${addr.hostAddress}):\n")
+            if (open.isEmpty()) sb.append("  no common TCP ports open\n")
+            else open.forEach { sb.append("  $it/tcp open ${serviceName(it)}\n".trimEnd() + "\n") }
+            findings = sb.toString().trim()
+            findings.split("\n").forEach { line(it) }
+        }
+        if (findings.isBlank()) {
+            err("provide 'findings' text to assess, or a 'target' to sweep"); return@NativeTool
+        }
+        val focus = pr["focus"]?.ifBlank { "summary" } ?: "summary"
+        val model = pr["model"]?.ifBlank { null } ?: prefs.assessModel
+        val maxTokens = pr["max_tokens"]?.toIntOrNull() ?: 1024
+        line("; assessing with $model (focus: $focus) …")
+
+        val result = runCatching {
+            assessApi(key, model, assessSystem(focus), "Findings to assess:\n\n$findings", maxTokens)
+        }.getOrElse {
+            err(it.message ?: "${it.javaClass.simpleName}"); return@NativeTool
+        }
+        line("")
+        result.text.split("\n").forEach { line(it) }
+        line("")
+        line("; $model  (${result.usage} tokens)")
+        result("assessed (${result.usage} tokens)")
+    }
+
+    private fun assessSystem(focus: String): String {
+        val f = when (focus) {
+            "risks" -> "Produce a prioritised list of security risks, highest severity first. " +
+                "For each, give the issue, why it matters, and a severity of high, medium, or low."
+            "remediation" -> "Produce concrete remediation steps for the issues visible in the " +
+                "findings, ordered by impact, with the specific action to take for each."
+            "report" -> "Write a short assessment suitable for a report: a one-paragraph " +
+                "overview, the key findings as bullets, and recommended next steps."
+            else -> "Write a concise plain-English assessment: what this host or network " +
+                "appears to be, which services are exposed, and the most notable security " +
+                "observations."
+        }
+        return "You are a senior network security analyst reviewing output from network " +
+            "scanning tools during an authorised penetration test. $f Base every statement " +
+            "strictly on the findings provided; do not invent hosts, ports, or services that " +
+            "are not present. If the findings are empty or inconclusive, say so plainly rather " +
+            "than speculating. Keep it tight and skip filler."
+    }
+
+    private data class AssessResult(val text: String, val usage: String)
+
+    /** POST to the Anthropic Messages API and return the text + token usage. */
+    private fun assessApi(
+        key: String, model: String, system: String, user: String, maxTokens: Int,
+    ): AssessResult {
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", maxTokens)
+            .put("system", system)
+            .put("messages", JSONArray().put(
+                JSONObject().put("role", "user").put("content", user)))
+            .toString()
+        val conn = (URL(ASSESS_API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 120000
+            doOutput = true
+            setRequestProperty("x-api-key", key)
+            setRequestProperty("anthropic-version", ASSESS_API_VERSION)
+            setRequestProperty("content-type", "application/json")
+        }
+        conn.outputStream.use { it.write(body.toByteArray()) }
+        val code = conn.responseCode
+        if (code != 200) {
+            val detail = runCatching { conn.errorStream?.readBytes()?.toString(Charsets.UTF_8) }
+                .getOrNull()?.take(500) ?: ""
+            conn.disconnect()
+            throw IllegalStateException("API error $code: $detail")
+        }
+        val json = JSONObject(conn.inputStream.readBytes().toString(Charsets.UTF_8))
+        conn.disconnect()
+        val content = json.optJSONArray("content")
+        val sb = StringBuilder()
+        if (content != null) for (i in 0 until content.length()) {
+            val block = content.getJSONObject(i)
+            if (block.optString("type") == "text") sb.append(block.optString("text"))
+        }
+        val u = json.optJSONObject("usage")
+        val usage = if (u != null) "${u.optInt("input_tokens")} in / ${u.optInt("output_tokens")} out"
+            else "?"
+        return AssessResult(sb.toString().trim(), usage)
+    }
+
     private fun verifyTrust(host: String, port: Int, servername: String, timeout: Int): Boolean =
         runCatching {
             val f = SSLSocketFactory.getDefault() as SSLSocketFactory
@@ -650,7 +781,9 @@ class NativeEngine(private val context: Context) {
     private data class ArpRow(val ip: String, val mac: String, val device: String)
 
     companion object {
-        const val VERSION = "0.8.0-native"
+        const val VERSION = "0.9.0-native"
+        private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
+        private const val ASSESS_API_VERSION = "2026-10-21"
 
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(

@@ -13,7 +13,7 @@ The Android app has two engine modes:
 - **Standalone** runs the core tools natively on the phone, with no server, no
   internet, and no root. This is the "in your pocket" mode, for working on an
   isolated or private network.
-- **Network engine** drives the full Python engine (all 23 modules) over its API.
+- **Network engine** drives the full Python engine (all 24 modules) over its API.
   The engine runs wherever has the network: on the phone in Termux, a laptop, a
   pentest VM, or a drop box.
 
@@ -179,7 +179,7 @@ marked "needs network engine." That's an Android constraint (raw sockets and
 pcap need root; nmap/Metasploit/hydra are external engines), not a missing
 feature.
 
-### Network engine mode (all 23 modules)
+### Network engine mode (all 24 modules)
 
 Drives the Python engine over its REST + WebSocket API: the full offensive/root
 toolkit. The engine runs either on the phone or on a host.
@@ -266,15 +266,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.8
+## Status: v0.9
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
-- ✅ Two engine modes switched in Settings: Standalone (12 tools running natively
-  on-device, no server, no root, fully offline) and Network engine (all 23 modules
+- ✅ Two engine modes switched in Settings: Standalone (13 tools running natively
+  on-device, no server, no root, fully offline) and Network engine (all 24 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
-  discover, traceroute, fingerprint, inventory, http, tls, whois, wol
+  discover, traceroute, fingerprint, inventory, http, tls, whois, wol, AI assess
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry generates the app, CLI, dashboard, and help from one source
 - ✅ Dependency probing (which engines are installed) surfaced in the UI
@@ -282,9 +282,11 @@ tool's `ToolSpec`):
 - ✅ Dashboard: category nav, per-tool param forms, live console, inline help, 3 themes
 - ✅ System module: settings, version check, and over-the-air update
 - ✅ Online help on every module (app, CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
-- ✅ 23 modules, including netinfo, asset inventory (OUI+hostname), HTTP/TLS probes,
+- ✅ 24 modules, including netinfo, asset inventory (OUI+hostname), HTTP/TLS probes,
   WHOIS, Wake-on-LAN, Metasploit RPC, credential brute (hydra), and credential dissection
-- 🔲 Roadmap: SSH terminal, AI-assisted assessment, saved-session history & export
+- ✅ AI Assess: hands scan output to Claude for a plain-English risk read (summary,
+  prioritised risks, remediation, or report), in both engines; needs an Anthropic API key
+- 🔲 Roadmap: SSH terminal, saved-session history & export
   (JSON/CSV), topology graph view, scheduled scans, result diffing
 
 See `docs/API.md` for the API and `docs/USER_GUIDE.md` for the manual.

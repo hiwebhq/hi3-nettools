@@ -16,6 +16,7 @@ class Category(str, enum.Enum):
     """How tools are grouped in the dashboard's left-hand navigation."""
     DISCOVERY = "discovery"      # ping, traceroute, dns, discover, portscan
     MAPPING = "mapping"          # fingerprint, vulnscan
+    ANALYSIS = "analysis"        # assess (AI risk summary)
     PACKET = "packet"            # forge
     CAPTURE = "capture"          # capture (pcap)
     MITM = "mitm"                # mitm, dnsspoof, creds

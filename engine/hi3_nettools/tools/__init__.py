@@ -13,6 +13,7 @@ from . import (  # noqa: F401
     tls,
     whois,
     wol,
+    assess,
     vulnscan,
     forge,
     capture,

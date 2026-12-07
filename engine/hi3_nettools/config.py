@@ -22,6 +22,11 @@ DEFAULTS: dict[str, Any] = {
     "auto_check": False,
     # Default dashboard theme: dark | light | stealth.
     "theme": "dark",
+    # AI assessment (the `assess` tool). The key is read from the
+    # ANTHROPIC_API_KEY environment variable first, then this setting.
+    "anthropic_api_key": "",
+    # Default model for `assess` when its 'model' param is left blank.
+    "assess_model": "claude-haiku-5-5",
 }
 
 

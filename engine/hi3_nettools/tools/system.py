@@ -28,6 +28,11 @@ class Settings(NetTool):
                   label="Auto-check", help="Check for updates when the dashboard loads."),
             Param("theme", ParamType.CHOICE, default="", choices=["", "dark", "light", "stealth"],
                   label="Default theme"),
+            Param("anthropic_api_key", default="", label="Anthropic API key",
+                  help="Key for the `assess` AI tool. Stored locally; masked when shown."),
+            Param("assess_model", ParamType.CHOICE, default="",
+                  choices=["", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
+                  label="Assess model", help="Default model for the `assess` tool."),
         ],
         doc="""
         Shows the current settings when run with no changes, otherwise applies the
@@ -48,6 +53,8 @@ class Settings(NetTool):
             "update_channel": p["update_channel"],
             "update_source": p["update_source"],
             "theme": p["theme"],
+            "anthropic_api_key": p["anthropic_api_key"],
+            "assess_model": p["assess_model"],
         }
         if p["auto_check"]:
             changes["auto_check"] = p["auto_check"] == "true"
@@ -59,7 +66,10 @@ class Settings(NetTool):
             settings = config.load()
             yield Event.line("; current settings (pass fields to change them):")
         for key in sorted(settings):
-            yield Event.line(f"  {key} = {settings[key]}")
+            val = settings[key]
+            if ("key" in key or "token" in key) and val:
+                val = f"set ({len(str(val))} chars, …{str(val)[-4:]})"
+            yield Event.line(f"  {key} = {val}")
         yield Event.line(f"; file: {config.config_path()}")
         yield Event.result(settings)
 

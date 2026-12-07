@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.ui.NettoolsViewModel
@@ -32,6 +33,7 @@ import com.hi3.nettools.ui.NettoolsViewModel
 @Composable
 fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
     var url by remember { mutableStateOf(vm.baseUrl) }
+    var apiKey by remember { mutableStateOf(vm.assessApiKey) }
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -49,7 +51,7 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                             if (vm.standalone)
                                 "Tools run natively on this device. No server, works fully offline."
                             else
-                                "Drives the Python engine over its API (all 19 modules).",
+                                "Drives the Python engine over its API (all 24 modules).",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
                         )
                     }
@@ -57,9 +59,10 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                 }
                 Text(
                     "Standalone runs these natively, no root: netinfo, ping, dns, portscan, " +
-                        "discover, traceroute*, fingerprint (banners), inventory*. " +
-                        "Raw-packet and heavy-engine modules (forge, capture, mitm, dnsspoof, " +
-                        "creds, vulnscan, msf, bruteforce) require Network engine mode.",
+                        "discover, traceroute*, fingerprint (banners), inventory*, http, tls, " +
+                        "whois, wol, and AI assess (needs an API key). Raw-packet and " +
+                        "heavy-engine modules (forge, capture, mitm, dnsspoof, creds, vulnscan, " +
+                        "msf, bruteforce) require Network engine mode.",
                     color = MaterialTheme.colorScheme.outline, fontSize = 11.sp,
                 )
             }
@@ -91,6 +94,42 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                     onClick = { vm.setTheme(mode) },
                     label = { Text(label) },
                 )
+            }
+        }
+
+        // --- AI assessment (the `assess` tool) ---
+        Text("AI assessment", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Anthropic API key") },
+                    supportingText = {
+                        Text("Used by the AI Assess tool. Stored only on this device, " +
+                            "sent only to api.anthropic.com.")
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = { vm.updateAssessKey(apiKey) }) { Text("Save key") }
+                Text("Model", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Haiku" to "claude-haiku-5-5",
+                        "Sonnet" to "claude-sonnet-5-5",
+                        "Opus" to "claude-opus-5-5",
+                    ).forEach { (label, model) ->
+                        FilterChip(
+                            selected = vm.assessModel == model,
+                            onClick = { vm.chooseAssessModel(model) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Text("Faster and cheaper to the left. Haiku handles scan summaries well.",
+                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp)
             }
         }
 

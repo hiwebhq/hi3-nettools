@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "0.8.0",
+  "versionCode": 10,
+  "versionName": "0.9.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "9bfb3ec7a9ab385da8fd3129ded6966e532a04f87dbcebecf9db0b5aa20ab29a",
-  "notes": "Modern launcher home: tools are icon tiles grouped by category, with an Advanced section for engine-only tools."
+  "sha256": "1439086a1a07a5d10421dcd42a7b25b556b8574ba801ba02a7c61860d27aa02b",
+  "notes": "v0.9.0: AI Assess gives a plain-English risk read on scan output, powered by Claude. New Analysis category. Set your Anthropic API key in Settings."
 }

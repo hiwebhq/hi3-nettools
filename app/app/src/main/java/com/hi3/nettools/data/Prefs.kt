@@ -20,8 +20,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("standalone", false)
         set(v) = sp.edit().putBoolean("standalone", v).apply()
 
+    /** Anthropic API key for the on-device `assess` tool. Stored locally only. */
+    var anthropicApiKey: String
+        get() = sp.getString("anthropic_api_key", "") ?: ""
+        set(v) = sp.edit().putString("anthropic_api_key", v.trim()).apply()
+
+    /** Default model the `assess` tool uses when its own field is blank. */
+    var assessModel: String
+        get() = sp.getString("assess_model", DEFAULT_ASSESS_MODEL) ?: DEFAULT_ASSESS_MODEL
+        set(v) = sp.edit().putString("assess_model", v).apply()
+
     companion object {
         // Engine running in Termux on this device listens here by default.
         const val DEFAULT_URL = "http://127.0.0.1:8787"
+        const val DEFAULT_ASSESS_MODEL = "claude-haiku-5-5"
     }
 }
