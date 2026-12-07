@@ -13,6 +13,7 @@ import com.hi3.nettools.engine.LocalEngine
 import com.hi3.nettools.engine.RemoteEngine
 import com.hi3.nettools.model.StreamEvent
 import com.hi3.nettools.model.Tool
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
@@ -45,6 +46,7 @@ class NettoolsViewModel(
 
     private var engine: Engine = buildEngine()
     private var jobHandle: Job? = null
+    private var refreshJob: Job? = null
 
     init { refresh() }
 
@@ -69,19 +71,25 @@ class NettoolsViewModel(
     }
 
     fun refresh() {
+        // Cancel any in-flight refresh so a stale engine's result (e.g. a slow
+        // RemoteEngine failure after switching to standalone) can't overwrite the
+        // newer one and leave the list showing the wrong mode.
+        refreshJob?.cancel()
+        val active = engine
         load = Load.Loading
-        viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val (v, t) = engine.tools()
-                    Triple(v, t, engine.engines())
+        refreshJob = viewModelScope.launch {
+            try {
+                val (v, t, e) = withContext(Dispatchers.IO) {
+                    val (ver, tools) = active.tools()
+                    Triple(ver, tools, active.engines())
                 }
-            }.onSuccess { (v, t, e) ->
                 version = v; tools = t; engines = e; load = Load.Ready
-            }.onFailure {
+            } catch (c: CancellationException) {
+                throw c // superseded by a newer refresh; leave its state alone
+            } catch (t: Throwable) {
                 val hint = if (standalone) "native engine failed to initialise"
                 else "could not reach engine at $baseUrl"
-                load = Load.Error(it.message ?: hint)
+                load = Load.Error(t.message ?: hint)
             }
         }
     }
