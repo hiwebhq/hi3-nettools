@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "0.6.0",
+  "versionCode": 8,
+  "versionName": "0.7.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "4d8094260c18bd8e5e9e05b852bd752661f1fa12216296a01607444b299993c6",
-  "notes": "Logo & branding refresh, one-line status bar, and in-app updates."
+  "sha256": "00d681f7f5c675a87387b203d05168d2783671e5b1711ee6d50c881ed207cc72",
+  "notes": "New native tools: HTTP probe, TLS certificate inspector, WHOIS, and Wake-on-LAN — all run standalone on-device."
 }

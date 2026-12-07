@@ -8,7 +8,7 @@ vulnerabilities, forges packets, and runs interception tooling.
 
 The engine runs wherever has the network: your laptop, a pentest VM, a drop box,
 or in Termux on an Android phone. The Android app has two modes. Network engine
-mode drives the full engine (all 19 modules) over its API. Standalone mode runs
+mode drives the full engine (all 23 modules) over its API. Standalone mode runs
 the core discovery tools natively on the device, with no server and no internet,
 for working on an isolated private network.
 
@@ -58,10 +58,14 @@ navigation, the CLI, and the help system.
 - `discover`: map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
 - `inventory`: ARP scan into IP + MAC + vendor (OUI) + hostname asset list
 - `portscan`: TCP/UDP port scan of a host or range (nmap)
+- `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
+- `wol`: wake a host with a Wake-on-LAN magic packet
 
 **Mapping & fingerprinting** (active)
 - `fingerprint`: OS + service/version detection (nmap `-O -sV`)
 - `vulnscan`: known-vuln checks via nmap NSE `vuln` category
+- `http`: request a URL and report status, headers, redirect chain, and timing
+- `tls`: inspect a server's certificate, SANs, expiry, protocol, and trust
 
 **Offensive / testing** (active, authorized targets only)
 - `forge`: craft & send TCP/UDP/ICMP packets (scapy)
@@ -141,7 +145,7 @@ standalone, without root:
 
 > `netinfo` · `ping` · `dns` (built-in resolver client) · `portscan` (TCP
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
-> banners) · `inventory`\*
+> banners) · `inventory`\* · `http` · `tls` · `whois` · `wol`
 
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
 MAC/vendor depends on `/proc/net/arp` access. The raw-packet and heavy-engine
@@ -151,7 +155,7 @@ marked "needs network engine." That's an Android constraint (raw sockets and
 pcap need root; nmap/Metasploit/hydra are external engines), not a missing
 feature.
 
-### Network engine mode (all 19 modules)
+### Network engine mode (all 23 modules)
 
 Drives the Python engine over its REST + WebSocket API: the full offensive/root
 toolkit. The engine runs either on the phone or on a host.
@@ -237,7 +241,7 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.5
+## Status: v0.7
 
 - ✅ Async job runner with live line-streaming (subprocess + Python tools)
 - ✅ Tool registry generates the CLI, dashboard, and help from one source
@@ -247,13 +251,13 @@ tool's `ToolSpec`):
 - ✅ Discovery, mapping, packet, capture, MITM, and exploitation tool suites
 - ✅ System module: settings, version check, and over-the-air update
 - ✅ Online help on every module (CLI, dashboard, API) + deep-link `?tool=`/`?theme=`
-- ✅ 19 modules, including netinfo, asset inventory (OUI+hostname), Metasploit RPC,
-  credential brute (hydra), and live credential dissection
+- ✅ 23 modules, including netinfo, asset inventory (OUI+hostname), HTTP/TLS probes,
+  WHOIS, Wake-on-LAN, Metasploit RPC, credential brute (hydra), and credential dissection
 - ✅ Native Android app (Kotlin/Compose), two modes switched in Settings:
-  Network engine (all 19 modules via the API) and Standalone (8 core tools
-  running natively on-device, with no server, no root, and fully offline)
+  Network engine (all 23 modules via the API) and Standalone (12 tools running
+  natively on-device, with no server, no root, and fully offline), with in-app updates
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
-  discover, traceroute, fingerprint, inventory. CIDR and DNS logic runtime-verified
+  discover, traceroute, fingerprint, inventory, http, tls, whois, wol
 - 🔲 Roadmap: saved-session history & export (JSON/CSV), topology graph view,
   credential/session capture dissectors, scheduled scans, result diffing
 

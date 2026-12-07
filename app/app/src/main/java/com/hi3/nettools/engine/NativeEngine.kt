@@ -22,11 +22,24 @@ import java.io.BufferedReader
 import java.io.FileReader
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.URL
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.system.measureTimeMillis
 
 /**
@@ -41,6 +54,7 @@ class NativeEngine(private val context: Context) {
     private val tools: Map<String, NativeTool> = buildList {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
+        add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
     }.associateBy { it.spec.id }
 
     /** Full catalog: native tools (available) + engine-only tools (greyed). */
@@ -321,6 +335,242 @@ class NativeEngine(private val context: Context) {
         result("${live.size} host(s)")
     }
 
+    private fun httpProbe() = NativeTool(
+        spec = tool("http", "HTTP Probe", "mapping", "active",
+            "Request a URL and report status, headers, redirects, and timing.",
+            doc = "Sends one HTTP(S) request and reports the status line, response " +
+                "headers, the redirect chain it followed, the response time, and the " +
+                "body size. HEAD skips the body. Turn off 'follow' to see the first " +
+                "hop's raw 3xx. Fully native, no root.",
+            params = listOf(
+                p("url", required = true, help = "Full URL to request.", ph = "https://example.com"),
+                p("method", "choice", default = "GET", choices = listOf("GET", "HEAD"),
+                    help = "Request method. HEAD fetches headers only."),
+                p("follow", "bool", default = "true", help = "Follow redirects."),
+                p("timeout_ms", "int", default = "10000", help = "Per-request timeout."),
+            )),
+    ) { pr ->
+        var url = pr["url"].orEmpty()
+        if (url.isBlank()) { err("url is required"); return@NativeTool }
+        if (!url.contains("://")) url = "http://$url"
+        val method = pr["method"]?.ifBlank { "GET" } ?: "GET"
+        val follow = pr["follow"]?.lowercase() != "false"
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 10000
+        line("$method $url")
+
+        val chain = ArrayList<Pair<Int, String>>()
+        var current = url
+        var conn: HttpURLConnection? = null
+        var status: Int
+        val started = System.nanoTime()
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val c = (URL(current).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                requestMethod = method
+                connectTimeout = timeout
+                readTimeout = timeout
+                setRequestProperty("User-Agent", "hi3-nettools/http")
+            }
+            status = c.responseCode
+            if (follow && status in 300..399) {
+                val loc = c.getHeaderField("Location")
+                c.disconnect()
+                if (loc.isNullOrBlank() || chain.size >= 10) break
+                val next = URL(URL(current), loc).toString()
+                chain.add(status to next)
+                current = next
+                continue
+            }
+            conn = c
+            break
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
+        val c = conn ?: run { err("too many redirects"); return@NativeTool }
+
+        var bodyLen = 0
+        if (method != "HEAD") {
+            val stream = if (status >= 400) c.errorStream else c.inputStream
+            bodyLen = runCatching { stream?.readBytes()?.size ?: 0 }.getOrDefault(0)
+        }
+        chain.forEach { (code, dest) -> line("  $code -> $dest") }
+        line("HTTP $status ${c.responseMessage ?: ""}  (${"%.1f".format(elapsedMs)} ms)")
+        if (current != url) line("final: $current")
+        c.headerFields.forEach { (k, v) -> if (k != null) line("$k: ${v.joinToString(", ")}") }
+        if (method != "HEAD") line("[body $bodyLen bytes]")
+        c.disconnect()
+        result("$status in ${"%.0f".format(elapsedMs)} ms")
+    }
+
+    private fun tlsCert() = NativeTool(
+        spec = tool("tls", "TLS Certificate", "mapping", "active",
+            "Inspect a TLS server's certificate, SANs, expiry, and protocol.",
+            doc = "Opens a TLS connection and reports the certificate (subject, issuer, " +
+                "validity window, days to expiry, serial, and subject alternative names) " +
+                "plus the negotiated protocol and cipher, and whether the system trust " +
+                "store accepts it. Inspects any certificate, including self-signed or " +
+                "expired ones. Native, no root.",
+            params = listOf(
+                p("host", required = true, help = "Server hostname or IP.", ph = "example.com"),
+                p("port", "int", default = "443", help = "TLS port."),
+                p("servername", help = "SNI name to request (default: host).", ph = "example.com"),
+                p("timeout_ms", "int", default = "10000", help = "Connect timeout."),
+            )),
+    ) { pr ->
+        val host = pr["host"].orEmpty()
+        if (host.isBlank()) { err("host is required"); return@NativeTool }
+        val port = pr["port"]?.toIntOrNull() ?: 443
+        val servername = pr["servername"]?.ifBlank { null } ?: host
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 10000
+        line("; TLS $host:$port (SNI $servername)")
+
+        // Inspect any cert by trusting all during inspection.
+        val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun checkServerTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        })
+        val ctx = SSLContext.getInstance("TLS").apply { init(null, trustAll, SecureRandom()) }
+        val cert: X509Certificate
+        val proto: String
+        val cipher: String
+        try {
+            val s = ctx.socketFactory.createSocket() as SSLSocket
+            s.connect(InetSocketAddress(host, port), timeout)
+            s.sslParameters = s.sslParameters.apply { serverNames = listOf(SNIHostName(servername)) }
+            s.startHandshake()
+            proto = s.session.protocol
+            cipher = s.session.cipherSuite
+            cert = s.session.peerCertificates[0] as X509Certificate
+            s.close()
+        } catch (e: Exception) {
+            err("${e.javaClass.simpleName}: ${e.message}"); return@NativeTool
+        }
+
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val daysLeft = (cert.notAfter.time - System.currentTimeMillis()) / 86_400_000L
+        line("protocol : $proto  $cipher")
+        line("subject  : ${cn(cert.subjectX500Principal.name)}")
+        line("issuer   : ${cn(cert.issuerX500Principal.name)}")
+        line("valid    : ${fmt.format(cert.notBefore)} -> ${fmt.format(cert.notAfter)}  ($daysLeft days left)")
+        val sans = runCatching {
+            cert.subjectAlternativeNames?.mapNotNull { if (it.size >= 2) it[1]?.toString() else null }
+        }.getOrNull().orEmpty()
+        if (sans.isNotEmpty()) line("SANs     : ${sans.joinToString(", ")}")
+        val trusted = verifyTrust(host, port, servername, timeout)
+        line(if (trusted) "trusted  : yes (system trust store)" else "trusted  : NO (not accepted by system trust store)")
+        result("$proto, ${if (trusted) "trusted" else "untrusted"}")
+    }
+
+    private fun whoisLookup() = NativeTool(
+        spec = tool("whois", "WHOIS", "discovery", "safe",
+            "Look up registration/ownership for a domain or IP over WHOIS.",
+            doc = "Queries a WHOIS server (TCP 43) for a domain or IP and prints the raw " +
+                "record. By default it starts at IANA and follows one referral to the " +
+                "authoritative registry. Set 'server' to query a specific host directly. " +
+                "Native, no root.",
+            params = listOf(
+                p("query", required = true, help = "Domain name or IP address.", ph = "example.com"),
+                p("server", help = "WHOIS server (default: whois.iana.org, with referral).",
+                    ph = "whois.iana.org"),
+                p("timeout_ms", "int", default = "10000", help = "Connect/read timeout."),
+            )),
+    ) { pr ->
+        val query = pr["query"].orEmpty()
+        if (query.isBlank()) { err("query is required"); return@NativeTool }
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 10000
+        val explicit = pr["server"]?.ifBlank { null }
+        var server = explicit ?: "whois.iana.org"
+        line("; whois $query @ $server")
+        var text = runCatching { whoisAsk(server, query, timeout) }.getOrElse {
+            err("${it.javaClass.simpleName}: ${it.message}"); return@NativeTool }
+
+        if (explicit == null) {
+            val ref = whoisReferral(text)
+            if (ref != null && ref != server) {
+                line("; referral -> $ref")
+                runCatching { whoisAsk(ref, query, timeout) }
+                    .onSuccess { text = it; server = ref }
+                    .onFailure { line("; referral failed: ${it.message} (showing IANA record)") }
+            }
+        }
+        text.split("\n").forEach { line(it.trimEnd('\r')) }
+        result("whois via $server")
+    }
+
+    private fun wol() = NativeTool(
+        spec = tool("wol", "Wake-on-LAN", "discovery", "active",
+            "Send a Wake-on-LAN magic packet to power on a host by MAC.",
+            doc = "Builds a Wake-on-LAN magic packet (six 0xFF bytes then the target MAC " +
+                "repeated sixteen times) and broadcasts it over UDP. The MAC accepts any " +
+                "separator. To reach another subnet, set 'broadcast' to that subnet's " +
+                "directed broadcast address. Native, no root.",
+            params = listOf(
+                p("mac", required = true, help = "Target MAC address.", ph = "AA:BB:CC:DD:EE:FF"),
+                p("broadcast", default = "255.255.255.255", help = "Broadcast address."),
+                p("port", "int", default = "9", help = "UDP port (commonly 7 or 9)."),
+                p("count", "int", default = "3", help = "How many packets to send."),
+            )),
+    ) { pr ->
+        val macRaw = pr["mac"].orEmpty()
+        if (macRaw.isBlank()) { err("mac is required"); return@NativeTool }
+        val hex = macRaw.filter { it.isLetterOrDigit() }
+        if (hex.length != 12 || hex.any { it.digitToIntOrNull(16) == null }) {
+            err("MAC must be 12 hex digits"); return@NativeTool
+        }
+        val macBytes = ByteArray(6) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        val packet = ByteArray(6) { 0xFF.toByte() } + ByteArray(16 * 6) { macBytes[it % 6] }
+        val broadcast = pr["broadcast"]?.ifBlank { "255.255.255.255" } ?: "255.255.255.255"
+        val port = pr["port"]?.toIntOrNull() ?: 9
+        val count = pr["count"]?.toIntOrNull() ?: 3
+        try {
+            DatagramSocket().use { sock ->
+                sock.broadcast = true
+                val dst = InetAddress.getByName(broadcast)
+                repeat(count) { sock.send(DatagramPacket(packet, packet.size, dst, port)) }
+            }
+        } catch (e: Exception) {
+            err("${e.javaClass.simpleName}: ${e.message}"); return@NativeTool
+        }
+        val macPretty = (0 until 6).joinToString(":") { "%02x".format(macBytes[it]) }
+        line("magic packet -> $macPretty via $broadcast:$port")
+        line("sent $count packet(s), ${packet.size} bytes each")
+        result("woke $macPretty")
+    }
+
+    private fun verifyTrust(host: String, port: Int, servername: String, timeout: Int): Boolean =
+        runCatching {
+            val f = SSLSocketFactory.getDefault() as SSLSocketFactory
+            (f.createSocket() as SSLSocket).use { s ->
+                s.connect(InetSocketAddress(host, port), timeout)
+                s.sslParameters = s.sslParameters.apply {
+                    serverNames = listOf(SNIHostName(servername))
+                    endpointIdentificationAlgorithm = "HTTPS"
+                }
+                s.startHandshake()
+            }
+            true
+        }.getOrDefault(false)
+
+    private fun whoisAsk(server: String, query: String, timeout: Int): String =
+        Socket().use { s ->
+            s.connect(InetSocketAddress(server, 43), timeout)
+            s.soTimeout = timeout
+            s.getOutputStream().write((query + "\r\n").toByteArray())
+            s.getInputStream().readBytes().toString(Charsets.UTF_8)
+        }
+
+    private fun whoisReferral(text: String): String? {
+        for (raw in text.split("\n")) {
+            val l = raw.trim()
+            val low = l.lowercase()
+            if (low.startsWith("refer:") || low.startsWith("whois:")) {
+                return l.substringAfter(":").trim()
+            }
+        }
+        return null
+    }
+
     // ---- shared scanning primitives ---------------------------------------
 
     private suspend fun scanPorts(addr: InetAddress, ports: List<Int>, timeout: Int): List<Int> =
@@ -400,7 +650,7 @@ class NativeEngine(private val context: Context) {
     private data class ArpRow(val ip: String, val mac: String, val device: String)
 
     companion object {
-        const val VERSION = "0.6.0-native"
+        const val VERSION = "0.7.0-native"
 
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(
@@ -509,6 +759,10 @@ private fun ipKey(ip: String): Long =
 
 private fun ptrName(ip: String): String =
     ip.split(".").reversed().joinToString(".") + ".in-addr.arpa"
+
+/** Pull the common name (CN=) out of an X.500 DN, else return the whole DN. */
+private fun cn(dn: String): String =
+    Regex("""CN=([^,]+)""").find(dn)?.groupValues?.get(1)?.trim() ?: dn
 
 private fun serviceName(port: Int): String = when (port) {
     21 -> "ftp"; 22 -> "ssh"; 23 -> "telnet"; 25 -> "smtp"; 53 -> "dns"; 80 -> "http"
