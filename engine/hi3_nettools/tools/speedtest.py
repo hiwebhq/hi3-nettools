@@ -94,15 +94,15 @@ class SpeedTest(NetTool):
         try:
             yield Event.line("measuring latency …")
             lo, avg = await run_blocking(_latency, pings)
-            yield Event.line(f"  latency: {lo:.0f} ms min, {avg:.0f} ms avg")
+            yield Event.line(f"latency: {avg:.0f} ms")
 
-            yield Event.line(f"measuring download ({down // 1_000_000} MB) …")
+            yield Event.line("measuring download …")
             dmbps = await run_blocking(_download, down)
-            yield Event.line(f"  download: {dmbps:.1f} Mbps")
+            yield Event.line(f"download: {dmbps:.1f} Mbps")
 
-            yield Event.line(f"measuring upload ({up // 1_000_000} MB) …")
+            yield Event.line("measuring upload …")
             umbps = await run_blocking(_upload, up)
-            yield Event.line(f"  upload: {umbps:.1f} Mbps")
+            yield Event.line(f"upload: {umbps:.1f} Mbps")
 
             yield Event.result(
                 {"latency_ms": round(avg, 1), "download_mbps": round(dmbps, 1),

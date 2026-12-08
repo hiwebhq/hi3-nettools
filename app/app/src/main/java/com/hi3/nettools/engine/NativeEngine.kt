@@ -405,13 +405,60 @@ class NativeEngine(private val context: Context) {
         val pings = (pr["pings"]?.toIntOrNull() ?: 5).coerceAtLeast(1)
         line("measuring latency …")
         val lat = speedLatency(pings)
-        line("  latency: ${"%.0f".format(lat.first)} ms min, ${"%.0f".format(lat.second)} ms avg")
-        line("measuring download (${down / 1_000_000} MB) …")
-        val d = speedDownload(down)
-        line("  download: ${"%.1f".format(d)} Mbps")
-        line("measuring upload (${up / 1_000_000} MB) …")
-        val u = speedUpload(up)
-        line("  upload: ${"%.1f".format(u)} Mbps")
+        line("latency: ${"%.0f".format(lat.second)} ms")
+
+        // Download: stream the body, emit the running Mbps ~5x/sec so the gauge moves.
+        line("measuring download …")
+        var d = 0.0
+        run {
+            val t0 = System.nanoTime(); var got = 0L; var last = t0
+            speedRequest("https://speed.cloudflare.com/__down?bytes=$down").inputStream.use { ins ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = ins.read(buf); if (n < 0) break
+                    got += n
+                    val now = System.nanoTime()
+                    if (now - last > 200_000_000) {
+                        val dt = (now - t0) / 1e9
+                        d = if (dt > 0) got * 8 / dt / 1e6 else 0.0
+                        line("download: ${"%.1f".format(d)} Mbps")
+                        last = now
+                    }
+                }
+            }
+            val dt = (System.nanoTime() - t0) / 1e9
+            d = if (dt > 0) got * 8 / dt / 1e6 else 0.0
+        }
+        line("download: ${"%.1f".format(d)} Mbps")
+
+        // Upload: write the payload in chunks and emit progress the same way.
+        line("measuring upload …")
+        var u = 0.0
+        run {
+            val payload = ByteArray(up) { '0'.code.toByte() }
+            val c = speedRequest("https://speed.cloudflare.com/__up", payload)
+            c.setFixedLengthStreamingMode(up)
+            val t0 = System.nanoTime(); var sent = 0; var last = t0
+            c.outputStream.use { os ->
+                var off = 0
+                while (off < up) {
+                    val len = minOf(65536, up - off)
+                    os.write(payload, off, len); off += len; sent += len
+                    val now = System.nanoTime()
+                    if (now - last > 200_000_000) {
+                        val dt = (now - t0) / 1e9
+                        u = if (dt > 0) sent * 8 / dt / 1e6 else 0.0
+                        line("upload: ${"%.1f".format(u)} Mbps")
+                        last = now
+                    }
+                }
+            }
+            c.inputStream.use { it.readBytes() }
+            val dt = (System.nanoTime() - t0) / 1e9
+            u = if (dt > 0) up * 8 / dt / 1e6 else 0.0
+        }
+        line("upload: ${"%.1f".format(u)} Mbps")
+
         result("${"%.1f".format(d)}↓ / ${"%.1f".format(u)}↑ Mbps, ${"%.0f".format(lat.second)} ms")
     }
 
@@ -1047,7 +1094,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.12.0-native"
+        const val VERSION = "0.13.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1366,27 +1413,6 @@ private fun speedLatency(samples: Int): Pair<Double, Double> {
     }
     if (times.isEmpty()) return 0.0 to 0.0
     return times.min() to times.average()
-}
-
-private fun speedDownload(nbytes: Int): Double {
-    val t0 = System.nanoTime()
-    var got = 0L
-    speedRequest("https://speed.cloudflare.com/__down?bytes=$nbytes").inputStream.use { ins ->
-        val buf = ByteArray(65536)
-        while (true) { val n = ins.read(buf); if (n < 0) break; got += n }
-    }
-    val dt = (System.nanoTime() - t0) / 1e9
-    return if (dt > 0) got * 8 / dt / 1e6 else 0.0
-}
-
-private fun speedUpload(nbytes: Int): Double {
-    val payload = ByteArray(nbytes) { '0'.code.toByte() }
-    val t0 = System.nanoTime()
-    val c = speedRequest("https://speed.cloudflare.com/__up", payload)
-    c.outputStream.use { it.write(payload) }
-    c.inputStream.use { it.readBytes() }
-    val dt = (System.nanoTime() - t0) / 1e9
-    return if (dt > 0) nbytes * 8 / dt / 1e6 else 0.0
 }
 
 private fun channelOf(freqMhz: Int): Int = when {

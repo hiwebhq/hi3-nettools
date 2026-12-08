@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "0.12.0",
+  "versionCode": 14,
+  "versionName": "0.13.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "ffc0f0843801ffcbb793645482d158de82699bb9c7215f7b947fcfaa11d7dcfa",
-  "notes": "v0.12.0: Six new tools inspired by Fing. Service discovery (mDNS/SSDP) names devices on your LAN, Wi-Fi scan, network watch (who joins/leaves), speed test, internet check (public IP + ISP), and device-type on asset inventory. All run natively on the phone in standalone mode. The engine bar now shows your device IP, gateway, public IP, and ISP. The SSH terminal input sits above the keyboard with a show/hide toggle."
+  "sha256": "aa8abbf77ad70aae751cad7da060003d5e84fbc52d3d9f16c69b3d7ed856ae82",
+  "notes": "v0.13.0: The speed test now has its own screen with live download/upload gauges that sweep as it runs, a latency readout, and a big Run button. Measurement streams the running Mbps so the dials move in real time."
 }

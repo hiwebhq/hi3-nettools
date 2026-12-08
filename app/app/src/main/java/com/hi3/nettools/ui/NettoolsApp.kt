@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.hi3.nettools.R
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.ui.screens.SettingsScreen
+import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
 import com.hi3.nettools.ui.screens.ToolDetailScreen
 import com.hi3.nettools.ui.screens.ToolListScreen
@@ -47,6 +48,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class Detail(val tool: Tool) : Screen
     data object Terminal : Screen
+    data class Speed(val tool: Tool) : Screen
     data object Settings : Screen
 }
 
@@ -92,13 +94,17 @@ fun NettoolsApp(vm: NettoolsViewModel) {
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when (val s = screen) {
                 is Screen.Home -> ToolListScreen(vm, onOpen = { tool ->
-                    // The SSH terminal is interactive, so it gets its own screen
-                    // rather than the standard param-form/console detail view.
-                    screen = if (tool.category == "shell") Screen.Terminal
-                    else Screen.Detail(tool)
+                    // A few tools get a purpose-built screen instead of the standard
+                    // param-form/console view: SSH is interactive, speed test shows gauges.
+                    screen = when {
+                        tool.category == "shell" -> Screen.Terminal
+                        tool.id == "speedtest" -> Screen.Speed(tool)
+                        else -> Screen.Detail(tool)
+                    }
                 })
                 is Screen.Detail -> ToolDetailScreen(vm, s.tool)
                 is Screen.Terminal -> TerminalScreen()
+                is Screen.Speed -> SpeedTestScreen(vm, s.tool)
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
             }
         }
