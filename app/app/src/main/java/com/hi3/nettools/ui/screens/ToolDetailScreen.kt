@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -26,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -104,6 +106,9 @@ fun ToolDetailScreen(
     var exportOpen by remember(tool.id) { mutableStateOf(false) }
     if (exportOpen) ExportDialog(tool, vm) { exportOpen = false }
 
+    // Finding explainer: a plain-English read of the current result from Claude.
+    if (vm.explainText != null) ExplainDialog(vm) { vm.clearExplain() }
+
     // Inline validation: errors reveal as the user types an invalid value, and all
     // required-but-empty errors reveal when they first tap Run.
     var triedRun by remember(tool.id) { mutableStateOf(false) }
@@ -135,7 +140,7 @@ fun ToolDetailScreen(
     }
 
     // Opening a tool starts with a clean output; a prior tool's result never lingers.
-    LaunchedEffect(tool.id) { vm.resetOutput() }
+    LaunchedEffect(tool.id) { vm.resetOutput(); vm.clearExplain() }
 
     // The output console starts collapsed on every screen so it never covers the
     // controls; the headline result is the structured ResultView above it. Tap to open.
@@ -183,8 +188,16 @@ fun ToolDetailScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tool.name, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f))
-                // Share/export the current result; only once there's output and the run has ended.
+                // Explain + share the current result; only once there's output and the run ended.
                 if (vm.console.isNotEmpty() && !vm.running) {
+                    IconButton(
+                        onClick = { vm.explainFindings(tool.name) },
+                        enabled = !vm.explainBusy,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = "Explain result",
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                    }
                     IconButton(onClick = { exportOpen = true }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Share, contentDescription = "Share result",
                             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
@@ -258,6 +271,38 @@ fun ToolDetailScreen(
             handoffIp = it
         }
     }
+}
+
+@Composable
+private fun ExplainDialog(vm: NettoolsViewModel, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("What this means", fontSize = 18.sp)
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                if (vm.explainBusy) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Reading the result…", fontSize = 14.sp)
+                    }
+                } else {
+                    Text(vm.explainText.orEmpty(), fontSize = 14.sp, lineHeight = 20.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("AI-generated from this run's output. Verify before acting.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+    )
 }
 
 @Composable

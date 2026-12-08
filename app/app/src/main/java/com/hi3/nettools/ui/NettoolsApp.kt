@@ -2,6 +2,7 @@ package com.hi3.nettools.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.R
 import com.hi3.nettools.model.Tool
+import com.hi3.nettools.ui.screens.AboutScreen
+import com.hi3.nettools.ui.screens.HelpScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
@@ -52,6 +56,8 @@ private sealed interface Screen {
     data class Speed(val tool: Tool) : Screen
     data object Wifi : Screen
     data object Settings : Screen
+    data object About : Screen
+    data object Help : Screen
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,9 +94,12 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         }
                     }
                 },
-                title = { BrandTitle() },
+                title = { BrandTitle(onClick = { screen = Screen.About }) },
                 actions = {
                     if (screen is Screen.Home) {
+                        IconButton(onClick = { screen = Screen.Help }) {
+                            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
+                        }
                         IconButton(onClick = { vm.refresh() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload")
                         }
@@ -115,20 +124,25 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         tool.id == "wifi" -> Screen.Wifi
                         else -> Screen.Detail(tool)
                     }
-                })
+                }, onOpenWith = openWith)
                 is Screen.Detail -> ToolDetailScreen(vm, s.tool, s.prefill, openWith)
                 is Screen.Terminal -> TerminalScreen(s.host)
                 is Screen.Speed -> SpeedTestScreen(vm, s.tool)
                 is Screen.Wifi -> WifiScreen()
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
+                is Screen.About -> AboutScreen(vm)
+                is Screen.Help -> HelpScreen(vm, onOpen = { tool -> screen = Screen.Detail(tool) })
             }
         }
     }
 }
 
 @Composable
-private fun BrandTitle() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun BrandTitle(onClick: () -> Unit = {}) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
         Image(
             painter = painterResource(R.drawable.ic_brand_mark),
             contentDescription = null,

@@ -312,8 +312,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.25
+## Status: v0.26
 
+- ✅ AI command bar: an "Ask NetTools" box on the home screen turns a plain-English
+  request ("scan my subnet for web servers") into the right tool, opened with its
+  parameters prefilled. Uses the Anthropic key from Settings; works in either mode
+- ✅ Finding explainer: an Explain action on any finished result gives a plain-English,
+  per-finding read (what each open port, service, or certificate issue means and the
+  next step). Same key
+- ✅ About page: tap the logo for the title, description, version, and the use-at-your-
+  own-risk disclaimer
+- ✅ Help module: a ? in the header opens a full index of every module and what it does,
+  drawn from the same tool registry, with tap-to-open
 - ✅ Native offensive tools: `forge` (socket TCP/UDP probe with banner grab) and
   `bruteforce` (SSH via the bundled client, plus FTP and HTTP Basic) now run
   standalone on-device, no root. Verified on a device against a live SSH server

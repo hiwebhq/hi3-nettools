@@ -50,16 +50,23 @@ import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -142,16 +149,24 @@ fun toolIcon(id: String): ImageVector = when (id) {
 }
 
 @Composable
-fun ToolListScreen(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
+fun ToolListScreen(
+    vm: NettoolsViewModel,
+    onOpen: (Tool) -> Unit,
+    onOpenWith: (String, Map<String, String>) -> Unit,
+) {
     when (val s = vm.load) {
         is NettoolsViewModel.Load.Loading -> Centered { CircularProgressIndicator() }
         is NettoolsViewModel.Load.Error -> ConnectionError(s.message, vm.baseUrl) { vm.refresh() }
-        is NettoolsViewModel.Load.Ready -> ToolGrid(vm, onOpen)
+        is NettoolsViewModel.Load.Ready -> ToolGrid(vm, onOpen, onOpenWith)
     }
 }
 
 @Composable
-private fun ToolGrid(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
+private fun ToolGrid(
+    vm: NettoolsViewModel,
+    onOpen: (Tool) -> Unit,
+    onOpenWith: (String, Map<String, String>) -> Unit,
+) {
     val byCat = vm.toolsByCategory()
     val fullSpan: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan =
         { GridItemSpan(maxLineSpan) }
@@ -164,6 +179,7 @@ private fun ToolGrid(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = fullSpan) { EngineBar(vm) }
+        item(span = fullSpan) { AskBar(vm, onOpenWith) }
         CATEGORY_ORDER.forEach { (key, label) ->
             val tools = byCat[key].orEmpty()
             if (tools.isNotEmpty()) {
@@ -174,6 +190,62 @@ private fun ToolGrid(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
                 item(span = fullSpan) { CategoryHeader(label) }
                 items(tools, key = { it.id }) { tool -> ToolTile(tool, onOpen) }
             }
+        }
+    }
+}
+
+/** The natural-language command bar: type a request, Claude maps it to a tool
+ *  and opens it prefilled. Needs the Anthropic key (Settings). */
+@Composable
+private fun AskBar(
+    vm: NettoolsViewModel,
+    onOpenWith: (String, Map<String, String>) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val submit = {
+        if (text.isNotBlank()) {
+            focus.clearFocus()
+            vm.interpretCommand(text) { id, params -> onOpenWith(id, params) }
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.AutoAwesome, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; if (vm.aiCommandStatus.isNotBlank()) vm.clearAiCommand() },
+                    placeholder = { Text("Ask NetTools… e.g. scan my subnet for web servers", fontSize = 13.sp) },
+                    singleLine = true,
+                    enabled = !vm.aiCommandBusy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                if (vm.aiCommandBusy)
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                else
+                    IconButton(onClick = submit) {
+                        Icon(Icons.Filled.Send, contentDescription = "Ask",
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+            }
+            if (vm.aiCommandStatus.isNotBlank())
+                Text(
+                    vm.aiCommandStatus,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 28.dp, top = 2.dp, bottom = 2.dp),
+                )
         }
     }
 }

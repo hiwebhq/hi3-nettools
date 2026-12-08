@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hi3.nettools.BuildConfig
+import com.hi3.nettools.ai.AiClient
 import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.engine.Engine
 import com.hi3.nettools.engine.LocalEngine
@@ -73,6 +74,82 @@ class NettoolsViewModel(
     fun deletePreset(toolId: String, name: String) {
         prefs.paramPresets = prefs.paramPresets.filterNot { it.tool == toolId && it.name == name }
         presetsVersion++
+    }
+
+    // ---- AI command bar (natural-language -> tool + params) ---------------
+    var aiCommandBusy by mutableStateOf(false); private set
+    var aiCommandStatus by mutableStateOf(""); private set
+
+    /** Map a natural-language request to one tool and its params via Claude,
+     *  then hand the tool id + prefill to [onOpen] to navigate. Works in either
+     *  engine mode (a plain HTTPS call). Needs the Anthropic key from Settings. */
+    fun interpretCommand(query: String, onOpen: (String, Map<String, String>) -> Unit) {
+        val q = query.trim()
+        if (q.isBlank() || aiCommandBusy) return
+        val key = prefs.anthropicApiKey
+        if (key.isBlank()) { aiCommandStatus = "Set an Anthropic API key in Settings first."; return }
+        aiCommandBusy = true; aiCommandStatus = "Thinking…"
+        viewModelScope.launch {
+            val catalog = toolCatalogText()
+            val user = "Tools:\n$catalog\n\nUser request: \"$q\"\n\nReturn only the JSON object."
+            val reply = runCatching {
+                withContext(Dispatchers.IO) {
+                    AiClient.message(key, assessModel.ifBlank { "claude-haiku-5-5" },
+                        NL_SYSTEM, user, 400)
+                }
+            }.getOrElse { aiCommandBusy = false; aiCommandStatus = "Failed: ${it.message}"; return@launch }
+            val obj = AiClient.firstJsonObject(reply.text)
+            if (obj == null) { aiCommandBusy = false; aiCommandStatus = "Could not read a tool from the reply."; return@launch }
+            val toolId = obj.optString("tool")
+            val tool = tools.find { it.id == toolId }
+            if (tool == null) { aiCommandBusy = false; aiCommandStatus = "No matching tool for that request."; return@launch }
+            val params = HashMap<String, String>()
+            obj.optJSONObject("params")?.let { p -> p.keys().forEach { k -> params[k] = p.optString(k) } }
+            aiCommandBusy = false
+            aiCommandStatus = obj.optString("note").ifBlank { "Opening ${tool.name}" }
+            onOpen(toolId, params)
+        }
+    }
+
+    fun clearAiCommand() { aiCommandStatus = "" }
+
+    /** A compact catalog of the currently-available tools for the model to map onto. */
+    private fun toolCatalogText(): String = tools.joinToString("\n") { t ->
+        val ps = t.params.joinToString(", ") { p ->
+            val extra = buildList {
+                if (p.required) add("required")
+                if (!p.default.isNullOrBlank()) add("default=${p.default}")
+                if (p.choices.isNotEmpty()) add("one of ${p.choices.filter { it.isNotBlank() }.joinToString("|")}")
+            }.joinToString("; ")
+            if (extra.isBlank()) p.name else "${p.name} ($extra)"
+        }
+        "- ${t.id} (${t.name}): ${t.summary}${if (ps.isBlank()) "" else " | params: $ps"}"
+    }
+
+    // ---- finding explainer (explain a finished result in plain English) ----
+    var explainBusy by mutableStateOf(false); private set
+    var explainText by mutableStateOf<String?>(null)
+
+    fun clearExplain() { explainText = null }
+
+    /** Explain the current console output for [toolName] in plain English. */
+    fun explainFindings(toolName: String) {
+        if (explainBusy) return
+        val key = prefs.anthropicApiKey
+        if (key.isBlank()) { explainText = "Set an Anthropic API key in Settings to use Explain."; return }
+        val findings = console.joinToString("\n") { it.text }.trim()
+        if (findings.isBlank()) { explainText = "No output to explain yet. Run the tool first."; return }
+        explainBusy = true; explainText = "Explaining…"
+        viewModelScope.launch {
+            val reply = runCatching {
+                withContext(Dispatchers.IO) {
+                    AiClient.message(key, assessModel.ifBlank { "claude-haiku-5-5" },
+                        EXPLAIN_SYSTEM, "Tool: $toolName\n\nOutput:\n$findings", 500)
+                }
+            }.getOrElse { explainBusy = false; explainText = "Failed: ${it.message}"; return@launch }
+            explainBusy = false
+            explainText = reply.text.ifBlank { "No explanation returned." }
+        }
     }
 
     private var engine: Engine = buildEngine()
@@ -206,5 +283,21 @@ class NettoolsViewModel(
         // The repo's update manifest. Points at raw GitHub so no server is needed.
         const val UPDATE_MANIFEST_URL =
             "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/version.json"
+
+        private const val NL_SYSTEM =
+            "You map a user's natural-language networking request to exactly one tool " +
+            "from the provided catalog, with its parameters. Reply with ONLY a JSON " +
+            "object and nothing else: {\"tool\":\"<id>\",\"params\":{<name>:<value>,...}," +
+            "\"note\":\"<short confirmation>\"}. Use only tool ids and parameter names " +
+            "from the catalog, and only allowed choice values. Fill the parameters you " +
+            "are confident about and omit the rest so the user can complete them. If no " +
+            "tool fits, use the closest discovery tool. No prose, no code fences."
+
+        private const val EXPLAIN_SYSTEM =
+            "You explain network scan output to a security tester in plain English. " +
+            "Walk the notable findings (open ports, services, certificate issues, hosts, " +
+            "vulnerabilities) and give each one short line: what it is, then the risk or " +
+            "the immediate next step. Be concrete and brief, one bullet per finding, " +
+            "starting each with '- '. No preamble, no summary paragraph, no filler."
     }
 }
