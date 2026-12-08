@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "0.26.0",
+  "versionCode": 29,
+  "versionName": "0.27.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "619041d321e2a926444c3fee06fe907c7c355a5aff9649857221da7f2bfda0d9",
-  "notes": "AI command bar, finding explainer, About + Help"
+  "sha256": "1f3fd8d37f288c122520cad6db23873a3d52caadb807772d13439f71e91cedbc",
+  "notes": "Native Metasploit RPC + AI master switch"
 }
