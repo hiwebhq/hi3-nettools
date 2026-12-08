@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "0.15.0",
+  "versionCode": 17,
+  "versionName": "0.16.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "58a5fe18de960e5ae224bb9b2b1b49940715e6d04079f427305e69a235f412b7",
-  "notes": "v0.15.0: Cross-tool handoff. Tap any IP in a scan or discovery result to open it in another tool (Ping, Port scan, Fingerprint, TLS, HTTP, Traceroute, Reverse DNS, Vuln scan, Assess, SSH) with the address prefilled. Works from every tool's output."
+  "sha256": "f19ba84e9c4e578d5cb79f0a22820b41262cfcdafc64b5d9ab45fcc20ce9381f",
+  "notes": "v0.16.0: Internet Outages module (recent world outages by country/region/network, live from IODA, native in standalone and via the engine). UI: per-module help moved to a top-line info button that opens a popup (reclaims screen space), and the output console is now collapsible so it stays clear of the Run button."
 }

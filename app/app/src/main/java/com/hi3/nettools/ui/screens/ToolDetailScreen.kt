@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +86,11 @@ fun ToolDetailScreen(
         }
     }
     var helpOpen by remember(tool.id) { mutableStateOf(false) }
+    if (helpOpen) HelpDialog(tool) { helpOpen = false }
+
+    // The output console can be collapsed so it doesn't crowd the Run button.
+    var consoleExpanded by remember { mutableStateOf(true) }
+    LaunchedEffect(vm.running) { if (vm.running) consoleExpanded = true }
 
     // "Open in …" handoff: tapping an IP in the output opens this sheet.
     var handoffIp by remember { mutableStateOf<String?>(null) }
@@ -119,23 +128,17 @@ fun ToolDetailScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tool.name, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f))
+                if (tool.doc.isNotBlank()) {
+                    IconButton(onClick = { helpOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Help",
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 RiskBadge(tool.danger)
             }
             Text(tool.summary + if (tool.needsRoot) "  (needs root)" else "",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-
-            if (tool.doc.isNotBlank()) {
-                TextButton(onClick = { helpOpen = !helpOpen }, contentPadding = ButtonDefaults.TextButtonContentPadding) {
-                    Icon(if (helpOpen) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                    Text("Help")
-                }
-                if (helpOpen) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Text(tool.doc, modifier = Modifier.padding(14.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    }
-                }
-            }
 
             tool.params.forEach { p ->
                 ParamField(p, values[p.name] ?: "", netSuggest) { values[p.name] = it }
@@ -157,8 +160,43 @@ fun ToolDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Console(vm) { handoffIp = it }
+        ConsolePanel(vm, consoleExpanded, onToggle = { consoleExpanded = !consoleExpanded }) {
+            handoffIp = it
+        }
     }
+}
+
+@Composable
+private fun HelpDialog(tool: Tool, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        title = { Text(tool.name, fontSize = 18.sp) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tool.doc.isNotBlank())
+                    Text(tool.doc, fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tool.params.isNotEmpty()) {
+                    Text("Parameters", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary)
+                    tool.params.forEach { p ->
+                        val meta = buildList {
+                            if (p.required) add("required")
+                            if (p.default?.isNotBlank() == true) add("default: ${p.default}")
+                        }.joinToString(", ")
+                        Text(buildString {
+                            append("• ${p.name}")
+                            if (meta.isNotBlank()) append("  ($meta)")
+                            if (p.help.isNotBlank()) append("\n   ${p.help}")
+                        }, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -259,37 +297,80 @@ private fun RiskBadge(danger: String) {
 }
 
 @Composable
-private fun Console(vm: NettoolsViewModel, onIp: (String) -> Unit) {
+private fun ConsolePanel(
+    vm: NettoolsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onIp: (String) -> Unit,
+) {
     val scroll = rememberScrollState()
-    LaunchedEffect(vm.console.size) { scroll.animateScrollTo(scroll.maxValue) }
+    LaunchedEffect(vm.console.size, expanded) {
+        if (expanded) scroll.animateScrollTo(scroll.maxValue)
+    }
     val linkColor = MaterialTheme.colorScheme.primary
     val anyIp = remember(vm.console.size) { vm.console.any { IP_RE.containsMatchIn(it.text) } }
-    SelectionContainer {
-    Column(
-        Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp).height(260.dp)
-            .padding(12.dp).verticalScroll(scroll),
-    ) {
-        if (anyIp) {
-            Text("tap an IP to open it in another tool",
-                color = MaterialTheme.colorScheme.outline, fontSize = 10.sp,
-                modifier = Modifier.padding(bottom = 4.dp))
+
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
+        // Header: always one line, taps toggle the output open or shut.
+        Row(
+            Modifier.fillMaxWidth().clickable { onToggle() }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowDown
+                else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (expanded) "Collapse output" else "Expand output",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Output", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(8.dp))
+            if (vm.console.isNotEmpty()) {
+                Text("${vm.console.size} line${if (vm.console.size == 1) "" else "s"}",
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.weight(1f))
+            if (vm.running) {
+                Text("running …", fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.primary)
+            } else if (!expanded && vm.console.isNotEmpty()) {
+                Text("tap to view", fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.outline)
+            }
         }
-        vm.console.forEach { ev ->
-            val color = when (ev.type) {
-                "error" -> MaterialTheme.colorScheme.error
-                "status" -> MaterialTheme.colorScheme.secondary
-                "result" -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            val prefix = when (ev.type) {
-                "error" -> "! "; "status" -> "· "; "result" -> "= "; else -> ""
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Text(linkifyIps(prefix + ev.text, linkColor, onIp),
-                    color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+        if (expanded) {
+            SelectionContainer {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp).height(240.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    if (anyIp) {
+                        Text("tap an IP to open it in another tool",
+                            color = MaterialTheme.colorScheme.outline, fontSize = 10.sp,
+                            modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                    vm.console.forEach { ev ->
+                        val color = when (ev.type) {
+                            "error" -> MaterialTheme.colorScheme.error
+                            "status" -> MaterialTheme.colorScheme.secondary
+                            "result" -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        val prefix = when (ev.type) {
+                            "error" -> "! "; "status" -> "· "; "result" -> "= "; else -> ""
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            Text(linkifyIps(prefix + ev.text, linkColor, onIp),
+                                color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
         }
-    }
     }
 }
 

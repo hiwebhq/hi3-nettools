@@ -64,7 +64,8 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
-        add(services()); add(speedtest()); add(inetcheck()); add(netwatch()); add(wifi())
+        add(services()); add(speedtest()); add(inetcheck()); add(outages())
+        add(netwatch()); add(wifi())
         add(assess())
     }.associateBy { it.spec.id }
 
@@ -498,6 +499,54 @@ class NativeEngine(private val context: Context) {
             }
         }
         result(if (online) "online" else "offline")
+    }
+
+    private fun outages() = NativeTool(
+        spec = tool("outages", "Internet Outages", "diagnostics", "safe",
+            "List recent internet outages worldwide, by country, region, or network.",
+            doc = "Shows where the internet is struggling right now. Asks IODA (the Internet " +
+                "Outage Detection and Analysis project at Georgia Tech) for the countries, " +
+                "regions, or networks (ASNs) with the most disruption over a recent window, " +
+                "ranked worst first. IODA infers outages from BGP routing withdrawals, active " +
+                "ping measurements, and internet background traffic; a higher score means a " +
+                "larger or longer disruption. Needs internet access; the data lives online. " +
+                "Source: api.ioda.inetintel.cc.gatech.edu.",
+            params = listOf(
+                p("scope", "choice", default = "country",
+                    choices = listOf("country", "region", "asn"),
+                    help = "Group outages by country, region, or network (ASN)."),
+                p("hours", "int", default = "24", help = "Look back this many hours."),
+                p("limit", "int", default = "15", help = "Most entries to list."),
+            )),
+    ) { pr ->
+        val scope = pr["scope"]?.ifBlank { "country" } ?: "country"
+        val hours = (pr["hours"]?.toIntOrNull() ?: 24).coerceAtLeast(1)
+        val limit = (pr["limit"]?.toIntOrNull() ?: 15).coerceIn(1, 100)
+        val until = System.currentTimeMillis() / 1000L
+        val from = until - hours.toLong() * 3600L
+        line("=== recent internet outages ($scope, last ${hours}h) ===")
+        val data = iodaOutages(scope, from, until, limit)
+        if (data == null) { err("could not reach IODA"); return@NativeTool }
+        val rows = data.optJSONArray("data")
+        if (rows == null || rows.length() == 0) {
+            line("No notable outages reported in this window.")
+            result("no outages"); return@NativeTool
+        }
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val ent = row.optJSONObject("entity")
+            val name = ent?.optString("name", "?") ?: "?"
+            val code = ent?.optString("code", "") ?: ""
+            val score = row.optJSONObject("scores")?.optDouble("overall", 0.0) ?: 0.0
+            val cnt = row.optInt("event_cnt", 0)
+            val tag = if (code.isNotBlank() && code != name) " ($code)" else ""
+            line(String.format(java.util.Locale.US,
+                "%2d. %s%s  —  %d event%s, score %,.0f",
+                i + 1, name, tag, cnt, if (cnt != 1) "s" else "", score))
+        }
+        line("")
+        line("Higher score means more disruption. Source: IODA (Georgia Tech).")
+        result("${rows.length()} affected ${scope}(s)")
     }
 
     private fun netwatch() = NativeTool(
@@ -1113,7 +1162,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.15.0-native"
+        const val VERSION = "0.16.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1410,6 +1459,18 @@ private fun publicInfo(): org.json.JSONObject? = runCatching {
     }
     c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
 }.getOrNull()
+
+/** IODA outage summary: most-disrupted entities (country/region/asn) in a window. */
+private fun iodaOutages(scope: String, from: Long, until: Long, limit: Int): org.json.JSONObject? =
+    runCatching {
+        val url = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary" +
+            "?from=$from&until=$until&entityType=$scope&limit=$limit"
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
+            setRequestProperty("User-Agent", NET_UA)
+        }
+        c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+    }.getOrNull()
 
 private fun speedRequest(url: String, upload: ByteArray? = null): HttpURLConnection =
     (URL(url).openConnection() as HttpURLConnection).apply {

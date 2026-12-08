@@ -16,6 +16,7 @@ from . import (  # noqa: F401
     services,
     speedtest,
     inetcheck,
+    outages,
     netwatch,
     wifi,
     assess,
