@@ -3,6 +3,7 @@ package com.hi3.nettools.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -274,15 +276,16 @@ private fun TerminalView(
     // Follow the tail as new output arrives.
     LaunchedEffect(output) { vScroll.scrollTo(vScroll.maxValue) }
 
-    // navigationBarsPadding keeps the input off the system nav bar; imePadding
-    // lifts it to sit directly above the soft keyboard when it opens.
-    Column(
-        Modifier.fillMaxSize().padding(10.dp).navigationBarsPadding().imePadding(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // The screen is a full-height column. imePadding() on the whole column lifts
+    // everything above the soft keyboard when it opens, so the command bar at the
+    // bottom always clears the keyboard; the console (weight 1f) shrinks to match.
+    Column(Modifier.fillMaxSize().imePadding()) {
         // Status + disconnect / reconnect.
-        Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             val label = when {
                 connected -> "● connected"
                 closed -> "○ closed"
@@ -299,57 +302,80 @@ private fun TerminalView(
             }
         }
 
-        // Output console.
-        SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .verticalScroll(vScroll)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(10.dp),
-            ) {
-                Text(output, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                    lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = false)
+        // Output console: a weighted Box takes all the space between the status row
+        // and the bar. The weight sits on the Box (not SelectionContainer) so it
+        // reliably participates in the Column's layout and leaves room for the bar.
+        Box(Modifier.weight(1f).fillMaxWidth().padding(start = 10.dp, end = 10.dp)) {
+            SelectionContainer {
+                Column(
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .verticalScroll(vScroll)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(10.dp),
+                ) {
+                    Text(output, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                        lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = false)
+                }
             }
         }
 
         if (connected) {
             var kbShown by remember { mutableStateOf(false) }
-            // Control keys, plus a keyboard toggle so you can hide the keyboard to
-            // scroll back through history and bring it back with one tap.
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CtrlChip("Ctrl-C") { onCtrl(3) }
-                CtrlChip("Ctrl-D") { onCtrl(4) }
-                CtrlChip("Tab") { onCtrl(9) }
-                CtrlChip("Esc") { onCtrl(27) }
-                CtrlChip("↑") { onCtrl(27); onCtrl('['.code); onCtrl('A'.code) }
-                IconButton(onClick = {
-                    if (kbShown) { keyboard?.hide(); kbShown = false }
-                    else { focusRequester.requestFocus(); keyboard?.show(); kbShown = true }
-                }) {
-                    Icon(if (kbShown) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard,
-                        contentDescription = "Toggle keyboard")
-                }
-            }
-            // Command input.
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = command, onValueChange = { command = it },
-                    label = { Text("command") }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace),
-                    keyboardOptions = KeyboardOptions(
-                        autoCorrectEnabled = false, imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        onSend(command); command = ""
-                    }),
-                    modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                )
-                IconButton(onClick = { onSend(command); command = "" }) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+            // The command bar sits in its own surface so it reads as a distinct input
+            // area and never blends into the console. navigationBarsPadding() keeps it
+            // off the gesture bar; the outer column's imePadding() lifts it above the
+            // keyboard.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // Control keys, plus a keyboard toggle so you can hide the keyboard
+                    // to scroll back through history and bring it back with one tap.
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CtrlChip("Ctrl-C") { onCtrl(3) }
+                        CtrlChip("Ctrl-D") { onCtrl(4) }
+                        CtrlChip("Tab") { onCtrl(9) }
+                        CtrlChip("Esc") { onCtrl(27) }
+                        CtrlChip("↑") { onCtrl(27); onCtrl('['.code); onCtrl('A'.code) }
+                        IconButton(onClick = {
+                            if (kbShown) { keyboard?.hide(); kbShown = false }
+                            else { focusRequester.requestFocus(); keyboard?.show(); kbShown = true }
+                        }, modifier = Modifier.size(36.dp)) {
+                            Icon(if (kbShown) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard,
+                                contentDescription = "Toggle keyboard")
+                        }
+                    }
+                    // Command input.
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = command, onValueChange = { command = it },
+                            label = { Text("command") }, singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace),
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false, imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                onSend(command); command = ""
+                            }),
+                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                        )
+                        IconButton(onClick = { onSend(command); command = "" }) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                        }
+                    }
                 }
             }
         }

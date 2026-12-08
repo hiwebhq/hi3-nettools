@@ -6,7 +6,18 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
 from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
-from ..view import stat, stats, table, view
+from ..view import graph, node, stat, stats, table, view
+
+
+def _graph_block(cidr: str, rows: list[list[str]]) -> dict:
+    """A topology map: the subnet at the center, each live host a spoke node.
+    The .1 host is marked as the likely gateway (a common convention, a hint)."""
+    nodes = []
+    for ip, host in rows:
+        last = ip.rsplit(".", 1)[-1] if "." in ip else ip
+        kind = "gateway" if ip.endswith(".1") else ""
+        nodes.append(node(host or last, ip=ip, kind=kind))
+    return graph(node(cidr), nodes, title="Topology")
 
 # "Nmap scan report for host.name (192.168.1.5)" or "... for 192.168.1.5"
 _REPORT_RE = re.compile(r"Nmap scan report for (?:(\S+) \(([\d.]+)\)|([\d.]+))")
@@ -60,6 +71,7 @@ class Discover(NetTool):
                 {"hosts": rows,
                  "view": view(
                      stats(stat("Hosts up", len(rows))),
+                     _graph_block(cidr, rows),
                      table(["IP", "Hostname"], rows, title="Live hosts", ip_col=0),
                  )},
                 text=f"{len(rows)} host(s) up")

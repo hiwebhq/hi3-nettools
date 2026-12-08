@@ -307,8 +307,13 @@ class NativeEngine(private val context: Context) {
             line("$ip\t${if (host != ip) host else ""}")
             discRows.add(listOf(ip, if (host != ip) host else ""))
         }
+        val graphNodes = discRows.map { (ip, host) ->
+            val last = ip.substringAfterLast('.', ip)
+            vNode(host.ifBlank { last }, ip = ip, kind = if (ip.endsWith(".1")) "gateway" else "")
+        }
         resultView("${live.size} host(s) up",
             vStats(vStat("Hosts up", live.size), vStat("Scanned", hosts.size)),
+            vGraph(vNode(cidr), graphNodes, title = "Topology"),
             vTable(listOf("IP", "Hostname"), discRows, title = "Live hosts", ipCol = 0),
         )
     }
@@ -1309,7 +1314,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.23.0-native"
+        const val VERSION = "0.24.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1399,6 +1404,14 @@ private fun vSpark(title: String, values: List<Double>, caption: String = ""): J
     JSONObject().put("kind", "spark").put("title", title)
         .put("values", JSONArray(values))
         .apply { if (caption.isNotEmpty()) put("caption", caption) }
+
+private fun vNode(label: String, ip: String = "", kind: String = ""): JSONObject =
+    JSONObject().put("label", label)
+        .apply { if (ip.isNotEmpty()) put("ip", ip); if (kind.isNotEmpty()) put("kind", kind) }
+
+private fun vGraph(center: JSONObject, nodes: List<JSONObject>, title: String = ""): JSONObject =
+    JSONObject().put("kind", "graph").put("center", center).put("nodes", JSONArray(nodes))
+        .apply { if (title.isNotEmpty()) put("title", title) }
 
 private fun vView(vararg blocks: JSONObject): JSONObject =
     JSONObject().put("blocks", JSONArray(blocks.toList()))

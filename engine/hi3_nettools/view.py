@@ -72,5 +72,30 @@ def spark(title: str, values: list, caption: str = "") -> dict:
     return d
 
 
+def node(label: str, ip: str = "", tone: str = "", kind: str = "") -> dict:
+    """A node in a topology graph. ``kind`` of "gateway" is drawn distinctly."""
+    d: dict[str, Any] = {"label": str(label)}
+    if ip:
+        d["ip"] = ip
+    if tone:
+        d["tone"] = tone
+    if kind:
+        d["kind"] = kind
+    return d
+
+
+def graph(center: dict, nodes: list[dict], title: str = "") -> dict:
+    """A radial topology map: a center node with spokes to each host node.
+    ``center`` and each entry of ``nodes`` are built with :func:`node`."""
+    d: dict[str, Any] = {
+        "kind": "graph",
+        "center": center,
+        "nodes": [n for n in nodes if n],
+    }
+    if title:
+        d["title"] = title
+    return d
+
+
 def view(*blocks: dict) -> dict:
     return {"blocks": [b for b in blocks if b]}

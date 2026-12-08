@@ -308,8 +308,13 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.22
+## Status: v0.24
 
+- ✅ Topology map: Network Discovery results draw a radial map of the subnet, a
+  center node with a spoke to each live host, the likely gateway (.1) in amber, and
+  each node taps through to another tool
+- ✅ SSH terminal keyboard: the command bar sits directly above the soft keyboard and
+  clear of the gesture bar, with a keyboard toggle to read back through history
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
 - ✅ Safety gate: an offensive tool (forge, mitm, dnsspoof, creds, vulnscan, msf,

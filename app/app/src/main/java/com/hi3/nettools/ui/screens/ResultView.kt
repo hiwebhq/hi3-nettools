@@ -4,17 +4,26 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +63,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "table" -> TableBlock(b, onIp)
                 "card" -> CardBlock(b)
                 "spark" -> SparkBlock(b)
+                "graph" -> GraphBlock(b, onIp)
             }
         }
     }
@@ -245,6 +255,92 @@ private fun SparkBlock(b: JSONObject) {
                         fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
         }
+    }
+}
+
+/**
+ * A radial topology map: the center node (the subnet) with a spoke to each host.
+ * Host nodes are tappable, routing their IP to the "Open in …" handoff. A node
+ * marked kind="gateway" is drawn in amber.
+ */
+@Composable
+private fun GraphBlock(b: JSONObject, onIp: (String) -> Unit) {
+    val title = b.optString("title")
+    val center = b.optJSONObject("center") ?: JSONObject()
+    val nodesArr = b.optJSONArray("nodes") ?: JSONArray()
+    val nodes = (0 until nodesArr.length()).mapNotNull { nodesArr.optJSONObject(it) }
+    if (nodes.isEmpty()) return
+
+    val primary = MaterialTheme.colorScheme.primary
+    val gwColor = Color(0xFFFFB300)
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val labelColor = MaterialTheme.colorScheme.onSurface
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface)) {
+            val boxH = if (nodes.size > 12) 340.dp else 260.dp
+            BoxWithConstraints(Modifier.fillMaxWidth().height(boxH)) {
+                val cxDp = maxWidth.value / 2f
+                val cyDp = maxHeight.value / 2f
+                val rDp = min(maxWidth.value, maxHeight.value) / 2f - 46f
+                fun angle(i: Int) = 2.0 * PI * i / nodes.size - PI / 2
+
+                // Spokes and dots.
+                Canvas(Modifier.fillMaxSize()) {
+                    val cxp = size.width / 2f
+                    val cyp = size.height / 2f
+                    val rp = min(size.width, size.height) / 2f - 46.dp.toPx()
+                    nodes.forEachIndexed { i, _ ->
+                        val a = angle(i)
+                        val nx = cxp + rp * cos(a).toFloat()
+                        val ny = cyp + rp * sin(a).toFloat()
+                        drawLine(lineColor, Offset(cxp, cyp), Offset(nx, ny), strokeWidth = 2f)
+                    }
+                    nodes.forEachIndexed { i, node ->
+                        val a = angle(i)
+                        val nx = cxp + rp * cos(a).toFloat()
+                        val ny = cyp + rp * sin(a).toFloat()
+                        val gw = node.optString("kind") == "gateway"
+                        drawCircle(if (gw) gwColor else primary, 7.dp.toPx(), Offset(nx, ny))
+                    }
+                    drawCircle(primary, 12.dp.toPx(), Offset(cxp, cyp))
+                }
+
+                // Center label.
+                Box(Modifier.offset(x = (cxDp - 44).dp, y = (cyDp + 10).dp)
+                    .width(88.dp)) {
+                    Text(center.optString("label"), color = labelColor, fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+
+                // Node labels, each tappable to open its IP elsewhere.
+                nodes.forEachIndexed { i, node ->
+                    val a = angle(i)
+                    val nx = cxDp + rDp * cos(a).toFloat()
+                    val ny = cyDp + rDp * sin(a).toFloat()
+                    val ip = node.optString("ip")
+                    val gw = node.optString("kind") == "gateway"
+                    Box(Modifier.offset(x = (nx - 34).dp, y = (ny + 9).dp).width(68.dp)) {
+                        Text(
+                            node.optString("label").ifBlank { "·" },
+                            color = if (gw) gwColor else primary,
+                            fontSize = 10.sp, fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center,
+                            textDecoration = if (ip.isNotBlank()) TextDecoration.Underline else null,
+                            modifier = Modifier.fillMaxWidth()
+                                .then(if (ip.isNotBlank()) Modifier.clickable { onIp(ip) } else Modifier),
+                        )
+                    }
+                }
+            }
+        }
+        if (nodes.any { it.optString("kind") == "gateway" })
+            Text("Amber marks the likely gateway (.1). Tap a node to open it elsewhere.",
+                color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
     }
 }
 
