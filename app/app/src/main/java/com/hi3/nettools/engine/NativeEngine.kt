@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.wifi.WifiManager
 import com.hi3.nettools.data.Prefs
+import com.jcraft.jsch.JSch
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.StreamEvent
 import com.hi3.nettools.model.Tool
@@ -67,6 +68,7 @@ class NativeEngine(private val context: Context) {
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess())
+        add(forgeLite()); add(bruteNative())
     }.associateBy { it.spec.id }
 
     /** Full catalog: native tools (available) + the on-device SSH terminal +
@@ -1313,8 +1315,165 @@ class NativeEngine(private val context: Context) {
         return seen.values.toList()
     }
 
+    // ---- native offensive tools (no root; socket/JSch based) ---------------
+
+    private fun forgeLite() = NativeTool(
+        spec = tool("forge", "Packet Forge", "packet", "offensive",
+            "Send a crafted TCP or UDP payload to a host and show the reply.",
+            doc = "Native, no root: opens a normal TCP connection (optionally sending a " +
+                "payload) or sends a UDP datagram, then reports the response bytes and " +
+                "timing. This is a connect-based probe, not raw packet injection. Raw TCP " +
+                "flags (bare SYN/FIN/RST), ICMP, and a spoofed source need the network " +
+                "engine (scapy/root). Authorized targets only.",
+            params = listOf(
+                p("target", required = true, ph = "192.168.1.10"),
+                p("proto", "choice", default = "tcp", choices = listOf("tcp", "udp"),
+                    help = "Transport."),
+                p("port", "int", default = "80", help = "Destination port."),
+                p("payload", default = "",
+                    help = "Payload to send (text, \\r\\n escapes, or 0x-prefixed hex)."),
+                p("count", "int", default = "1", help = "How many to send."),
+                p("timeout_ms", "int", default = "3000", help = "Reply wait."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+            err("cannot resolve $target"); return@NativeTool }
+        val proto = pr["proto"]?.ifBlank { "tcp" } ?: "tcp"
+        val port = pr["port"]?.toIntOrNull() ?: 80
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 3000
+        val count = (pr["count"]?.toIntOrNull() ?: 1).coerceIn(1, 100)
+        val payload = decodePayload(pr["payload"].orEmpty())
+        line("; forging $proto -> ${addr.hostAddress}:$port  x$count  (authorized targets only)")
+        val rows = ArrayList<List<String>>()
+        var ok = 0
+        repeat(count) { i ->
+            currentCoroutineContext().ensureActive()
+            if (proto == "udp") {
+                runCatching {
+                    DatagramSocket().use { s ->
+                        s.soTimeout = timeout
+                        val send = if (payload.isEmpty()) ByteArray(1) else payload
+                        s.send(DatagramPacket(send, send.size, addr, port))
+                        val start = System.currentTimeMillis()
+                        val buf = ByteArray(2048)
+                        val resp = DatagramPacket(buf, buf.size)
+                        try {
+                            s.receive(resp)
+                            val ms = System.currentTimeMillis() - start
+                            ok++
+                            line("#${i + 1} reply ${resp.length}B in ${ms}ms: ${previewBytes(buf, resp.length)}")
+                            rows.add(listOf("${i + 1}", "reply", "${resp.length}B", "${ms}ms"))
+                        } catch (e: java.net.SocketTimeoutException) {
+                            line("#${i + 1} no reply (UDP is often silent when the port is open)")
+                            rows.add(listOf("${i + 1}", "no reply", "-", "${timeout}ms"))
+                        }
+                    }
+                }.onFailure {
+                    line("#${i + 1} error: ${it.message}")
+                    rows.add(listOf("${i + 1}", "error", "-", "-"))
+                }
+            } else {
+                val s = Socket()
+                val start = System.currentTimeMillis()
+                try {
+                    s.connect(InetSocketAddress(addr, port), timeout)
+                    val connectMs = System.currentTimeMillis() - start
+                    ok++
+                    if (payload.isNotEmpty()) { s.getOutputStream().write(payload); s.getOutputStream().flush() }
+                    s.soTimeout = timeout
+                    val buf = ByteArray(2048)
+                    val n = runCatching { s.getInputStream().read(buf) }.getOrDefault(-1)
+                    val reply = if (n > 0) ", reply ${n}B: ${previewBytes(buf, n)}" else ""
+                    line("#${i + 1} open in ${connectMs}ms$reply")
+                    rows.add(listOf("${i + 1}", "open", "${connectMs}ms", if (n > 0) "${n}B" else "-"))
+                } catch (e: Exception) {
+                    line("#${i + 1} ${e.javaClass.simpleName}: closed or filtered")
+                    rows.add(listOf("${i + 1}", "closed", "-", "-"))
+                } finally { runCatching { s.close() } }
+            }
+        }
+        resultView("$ok/$count got a response",
+            vStats(vStat("Sent", count), vStat("Responses", ok, if (ok > 0) "good" else "")),
+            vTable(listOf("#", "Result", "Connect", "Reply"), rows,
+                title = "$proto ${addr.hostAddress}:$port"))
+    }
+
+    private fun bruteNative() = NativeTool(
+        spec = tool("bruteforce", "Credential Brute", "exploit", "offensive",
+            "Test credentials against SSH, FTP, or HTTP Basic, natively on-device.",
+            doc = "Online credential testing from the device: SSH (via the bundled client), " +
+                "FTP, and HTTP Basic auth. Give usernames and passwords as comma or newline " +
+                "separated lists (or single values), and optionally add a short built-in " +
+                "common-password list. Loud and active: authorized targets only, and it can " +
+                "lock accounts. Large wordlists and RDP/SMB/VNC/Telnet need the network " +
+                "engine (hydra).",
+            params = listOf(
+                p("target", required = true, ph = "192.168.1.10"),
+                p("service", "choice", default = "ssh",
+                    choices = listOf("ssh", "ftp", "http-basic"), help = "Service to test."),
+                p("port", "int", default = "0", help = "Non-default port (0 = service default)."),
+                p("users", default = "root", help = "Usernames: comma or newline separated."),
+                p("passwords", default = "", help = "Passwords: comma or newline separated."),
+                p("use_common", "bool", default = "false",
+                    help = "Also try a short built-in common-password list."),
+                p("path", default = "/", help = "http-basic: URL path to request."),
+                p("stop_on_first", "bool", default = "true",
+                    help = "Stop at the first valid pair."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val service = pr["service"]?.ifBlank { "ssh" } ?: "ssh"
+        val users = splitList(pr["users"].orEmpty()).ifEmpty { listOf("root") }
+        val pwList = splitList(pr["passwords"].orEmpty()).toMutableList()
+        if (pr["use_common"] == "true")
+            COMMON_PASSWORDS.forEach { if (it !in pwList) pwList.add(it) }
+        if (pwList.isEmpty()) {
+            err("provide at least one password, or enable the common-password list")
+            return@NativeTool
+        }
+        val total = users.size * pwList.size
+        if (total > 2000) {
+            err("$total combinations exceed the on-device cap (2000); narrow the lists " +
+                "or use the network engine (hydra)")
+            return@NativeTool
+        }
+        val port = pr["port"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: when (service) { "ssh" -> 22; "ftp" -> 21; else -> 80 }
+        val stopFirst = pr["stop_on_first"] != "false"
+        val path = pr["path"]?.ifBlank { "/" } ?: "/"
+        line("; brute $service ${target}:$port  ${users.size} user(s) x ${pwList.size} pass " +
+            "= $total  (loud and active: authorized targets only)")
+        val found = ArrayList<Pair<String, String>>()
+        var tried = 0
+        outer@ for (u in users) {
+            for (pw in pwList) {
+                currentCoroutineContext().ensureActive()
+                tried++
+                val valid = when (service) {
+                    "ssh" -> trySsh(target, port, u, pw)
+                    "ftp" -> tryFtp(target, port, u, pw)
+                    else -> tryHttpBasic(target, port, path, u, pw)
+                }
+                if (valid) {
+                    line("  [+] VALID  $u : $pw")
+                    found.add(u to pw)
+                    if (stopFirst) break@outer
+                }
+            }
+        }
+        if (found.isEmpty()) line("; no valid credentials in $tried attempt(s)")
+        resultView(
+            if (found.isEmpty()) "no valid credentials ($tried tried)" else "${found.size} valid pair(s)",
+            vStats(vStat("Tried", tried), vStat("Found", found.size, if (found.isNotEmpty()) "bad" else "good")),
+            vTable(listOf("Username", "Password"), found.map { listOf(it.first, it.second) },
+                title = "Valid credentials"))
+    }
+
     companion object {
-        const val VERSION = "0.24.1-native"
+        const val VERSION = "0.25.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1337,8 +1496,6 @@ class NativeEngine(private val context: Context) {
         private val ENGINE_ONLY: List<Tool> = listOf(
             engineOnly("vulnscan", "Vulnerability Scan", "mapping", "active",
                 "nmap NSE vuln scripts. Needs the network engine."),
-            engineOnly("forge", "Packet Forge", "packet", "offensive",
-                "Raw TCP/UDP/ICMP crafting. Needs raw sockets (network engine / root)."),
             engineOnly("capture", "Packet Capture", "capture", "offensive",
                 "PCAP capture. Needs tcpdump + root (network engine)."),
             engineOnly("mitm", "MITM (ARP spoof)", "mitm", "offensive",
@@ -1349,8 +1506,6 @@ class NativeEngine(private val context: Context) {
                 "Live traffic dissection. Needs sniffing/root (network engine)."),
             engineOnly("msf", "Metasploit RPC", "exploit", "offensive",
                 "Metasploit exploits. Needs msfrpcd (network engine)."),
-            engineOnly("bruteforce", "Credential Brute", "exploit", "offensive",
-                "THC-hydra. Needs the network engine."),
         )
     }
 }
@@ -1433,6 +1588,85 @@ private fun engineOnly(id: String, name: String, category: String, danger: Strin
         doc = "This module runs only in Network Engine mode. Switch modes in Settings.",
         needsRoot = false, requires = listOf("network engine"),
         missing = listOf("network engine"), params = emptyList())
+
+// ---- offensive-tool helpers (forge / bruteforce) --------------------------
+
+/** Split a comma/newline/whitespace separated list into trimmed, non-empty items. */
+private fun splitList(s: String): List<String> =
+    s.split(',', '\n', '\r', ' ', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+
+/** Decode a forge payload: 0x-prefixed hex, or text with \r \n escapes. */
+private fun decodePayload(s: String): ByteArray {
+    if (s.isBlank()) return ByteArray(0)
+    val t = s.trim()
+    if (t.startsWith("0x") || t.startsWith("0X")) {
+        val hex = t.substring(2).filter { !it.isWhitespace() }
+        return runCatching { hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray() }
+            .getOrDefault(s.toByteArray())
+    }
+    return s.replace("\\r", "\r").replace("\\n", "\n").toByteArray()
+}
+
+/** A printable preview of up to 80 response bytes (non-printables shown as '.'). */
+private fun previewBytes(buf: ByteArray, len: Int): String {
+    val n = len.coerceAtMost(80)
+    val sb = StringBuilder()
+    for (i in 0 until n) {
+        val c = buf[i].toInt() and 0xff
+        sb.append(if (c in 32..126) c.toChar() else '.')
+    }
+    return sb.toString() + if (len > n) "…" else ""
+}
+
+/** One SSH password attempt via the bundled client. True if auth succeeds. */
+private fun trySsh(host: String, port: Int, user: String, pass: String): Boolean = try {
+    val session = JSch().getSession(user, host, port)
+    session.setPassword(pass)
+    session.setConfig(java.util.Properties().apply {
+        put("StrictHostKeyChecking", "no")
+        put("PreferredAuthentications", "password")
+    })
+    session.connect(6000)
+    val ok = session.isConnected
+    session.disconnect()
+    ok
+} catch (e: Exception) { false }
+
+/** One FTP password attempt (USER/PASS, looks for a 230 reply). */
+private fun tryFtp(host: String, port: Int, user: String, pass: String): Boolean = try {
+    Socket().use { s ->
+        s.connect(InetSocketAddress(host, port), 6000)
+        s.soTimeout = 6000
+        val reader = s.getInputStream().bufferedReader()
+        val writer = s.getOutputStream()
+        reader.readLine() // 220 banner
+        writer.write("USER $user\r\n".toByteArray()); writer.flush()
+        reader.readLine() // 331/230/530
+        writer.write("PASS $pass\r\n".toByteArray()); writer.flush()
+        (reader.readLine() ?: "").startsWith("230")
+    }
+} catch (e: Exception) { false }
+
+/** One HTTP Basic attempt. True when the server does not reject with 401/403. */
+private fun tryHttpBasic(host: String, port: Int, path: String, user: String, pass: String): Boolean = try {
+    val scheme = if (port == 443) "https" else "http"
+    val conn = URL("$scheme://$host:$port$path").openConnection() as HttpURLConnection
+    conn.connectTimeout = 6000; conn.readTimeout = 6000
+    conn.instanceFollowRedirects = false
+    val cred = android.util.Base64.encodeToString(
+        "$user:$pass".toByteArray(), android.util.Base64.NO_WRAP)
+    conn.setRequestProperty("Authorization", "Basic $cred")
+    val code = conn.responseCode
+    conn.disconnect()
+    code != 401 && code != 403
+} catch (e: Exception) { false }
+
+/** A short built-in common-password list for a quick on-device sweep. */
+private val COMMON_PASSWORDS = listOf(
+    "password", "123456", "12345678", "admin", "root", "toor", "123456789",
+    "qwerty", "1234", "12345", "password1", "abc123", "letmein", "welcome",
+    "changeme", "pass", "test", "guest", "administrator", "default",
+)
 
 // ---- parsing / addressing helpers -----------------------------------------
 

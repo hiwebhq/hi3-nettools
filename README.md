@@ -206,11 +206,15 @@ standalone, without root:
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
 > banners) · `inventory`\* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
+> `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
 > `ssh` (interactive terminal)
 
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
 MAC/vendor depends on `/proc/net/arp` access; `wifi` needs location permission
 and `services` depends on the network passing multicast.
+`‡` `forge` is a connect-based probe, not raw packet injection, and `bruteforce`
+covers SSH, FTP, and HTTP Basic natively; raw TCP flags/ICMP, and RDP/SMB/VNC
+brute, need the network engine. Both are offensive: authorized targets only.
 `†` `outages` runs natively but reads live data online, so it needs internet
 (the outage data lives online); it is not for a disconnected network.
 
@@ -308,8 +312,13 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.24
+## Status: v0.25
 
+- ✅ Native offensive tools: `forge` (socket TCP/UDP probe with banner grab) and
+  `bruteforce` (SSH via the bundled client, plus FTP and HTTP Basic) now run
+  standalone on-device, no root. Verified on a device against a live SSH server
+- ✅ Uniform blue tile icons on the home grid; risk is shown by the Advanced
+  grouping, the detail-screen badge, and the offensive safety gate
 - ✅ Topology map: Network Discovery results draw a radial map of the subnet, a
   center node with a spoke to each live host, the likely gateway (.1) in amber, and
   each node taps through to another tool
@@ -334,7 +343,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (14 tools running natively
+- ✅ Two engine modes switched in Settings: Standalone (22 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,
