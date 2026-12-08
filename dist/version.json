@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "0.24.0",
+  "versionCode": 26,
+  "versionName": "0.24.1",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "f5521b9ace9111ee7d3737f1f12b3fcc63f048993a2822bffcf90aaa4dfc1ca6",
-  "notes": "Topology map for discover; SSH terminal keyboard fix"
+  "sha256": "85fecb07ff4111845022694995fdb3a5f03d58dc5d42ef7f39a6a25554793890",
+  "notes": "Uniform blue tile icons"
 }
