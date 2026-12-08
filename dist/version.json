@@ -1,7 +1,7 @@
 {
-  "versionCode": 31,
-  "versionName": "0.29.0",
+  "versionCode": 32,
+  "versionName": "0.30.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "46df48b70d824cda0924a5e6d8897ed8d2d0297dbaec7e1f7cef0b429b8905a0",
-  "notes": "Native vulnerability assessment"
+  "sha256": "b0b93cf1209ab44a609e852d5cba41d92ac920fefc3c5c8a0caafac952594454",
+  "notes": "ASN/BGP lookup + RIPE looking glass"
 }
