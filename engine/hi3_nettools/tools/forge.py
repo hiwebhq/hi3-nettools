@@ -50,7 +50,7 @@ class Forge(NetTool):
         try:
             from scapy.all import IP, TCP, UDP, ICMP, Raw, sr1  # type: ignore
         except ImportError:
-            yield Event.error("scapy not installed — pip install scapy")
+            yield Event.error("scapy not installed: pip install scapy")
             return
 
         proto = p["proto"]
@@ -72,7 +72,7 @@ class Forge(NetTool):
             try:
                 reply = await run_blocking(sr1, pkt, timeout=p["timeout"], verbose=0)
             except PermissionError:
-                yield Event.error("permission denied — raw sockets need root (sudo)")
+                yield Event.error("permission denied: raw sockets need root (sudo)")
                 return
             except Exception as exc:  # noqa: BLE001
                 yield Event.error(f"{type(exc).__name__}: {exc}")

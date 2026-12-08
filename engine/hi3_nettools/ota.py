@@ -72,10 +72,10 @@ def _check_git(settings: dict, current: str) -> dict:
     root = repo_root()
     base = {"channel": "git", "current": current, "update_available": False}
     if root is None:
-        return {**base, "latest": None, "detail": "not a git checkout — reinstall with pip to update"}
+        return {**base, "latest": None, "detail": "not a git checkout: reinstall with pip to update"}
     rc, _ = _git_out(root, "fetch", "--quiet")
     if rc != 0:
-        return {**base, "latest": None, "detail": "git fetch failed — check the remote/network"}
+        return {**base, "latest": None, "detail": "git fetch failed: check the remote/network"}
     _, branch = _git_out(root, "rev-parse", "--abbrev-ref", "HEAD")
     source = settings.get("update_source") or ""
     remote_ref = f"origin/{branch}"
@@ -125,7 +125,7 @@ async def apply(settings: dict, *, to: str = "") -> AsyncIterator[Event]:
     channel = settings.get("update_channel", "git")
     root = repo_root()
     if root is None:
-        yield Event.error("not a git checkout — reinstall with pip to update, or use a git install")
+        yield Event.error("not a git checkout: reinstall with pip to update, or use a git install")
         return
 
     if channel == "github":
@@ -140,7 +140,7 @@ async def apply(settings: dict, *, to: str = "") -> AsyncIterator[Event]:
             yield ev
         async for ev in run_subprocess(["git", "-C", str(root), "checkout", f"tags/{tag}"]):
             yield ev
-        yield Event.result({"updated_to": tag}, text=f"checked out {tag} — restart nettools to load it")
+        yield Event.result({"updated_to": tag}, text=f"checked out {tag}: restart nettools to load it")
         return
 
     # git channel
@@ -149,4 +149,4 @@ async def apply(settings: dict, *, to: str = "") -> AsyncIterator[Event]:
     yield Event.line(f"; pulling {target} into {root.name}")
     async for ev in run_subprocess(["git", "-C", str(root), "pull", "--ff-only"]):
         yield ev
-    yield Event.result({"branch": branch}, text="updated — restart nettools to load the new version")
+    yield Event.result({"branch": branch}, text="updated: restart nettools to load the new version")

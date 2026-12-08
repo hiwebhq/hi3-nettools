@@ -99,7 +99,7 @@ class Version(NetTool):
         yield Event.line(f"; latest:    {latest}")
         yield Event.line(f"; {info.get('detail', '')}")
         if info.get("update_available"):
-            yield Event.line("; an update is available — run `update` to apply it")
+            yield Event.line("; an update is available: run `update` to apply it")
         yield Event.result(info, text=("update available" if info.get("update_available") else "up to date"))
 
 
@@ -142,7 +142,7 @@ class Update(NetTool):
             yield Event.result(info, text=("update available" if info.get("update_available") else "up to date"))
             return
         if not info.get("update_available") and not p["to"]:
-            yield Event.line("; already up to date — nothing to do")
+            yield Event.line("; already up to date: nothing to do")
             yield Event.status("done")
             return
         async for ev in ota.apply(settings, to=p["to"]):

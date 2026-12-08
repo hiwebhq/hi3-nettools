@@ -59,7 +59,7 @@ class Creds(NetTool):
         try:
             from scapy.all import AsyncSniffer, TCP, Raw, IP  # type: ignore
         except ImportError:
-            yield Event.error("scapy not installed — pip install scapy")
+            yield Event.error("scapy not installed: pip install scapy")
             return
 
         out: "queue.Queue[str]" = queue.Queue()
@@ -106,14 +106,14 @@ class Creds(NetTool):
         try:
             sniffer.start()
         except PermissionError:
-            yield Event.error("permission denied — sniffing needs root (sudo)")
+            yield Event.error("permission denied: sniffing needs root (sudo)")
             return
         except Exception as exc:  # noqa: BLE001
             yield Event.error(f"could not start sniffer: {exc}")
             return
 
-        yield Event.line(f"; dissecting {iface} ({p['filter']}) — cleartext only")
-        yield Event.status("running — cancel the job to stop")
+        yield Event.line(f"; dissecting {iface} ({p['filter']}): cleartext only")
+        yield Event.status("running: cancel the job to stop")
         found = 0
         try:
             while True:
@@ -126,7 +126,7 @@ class Creds(NetTool):
                     await asyncio.sleep(0.2)
         except asyncio.CancelledError:
             sniffer.stop()
-            yield Event.result({"credentials_found": found}, text=f"stopped — {found} credential hit(s)")
+            yield Event.result({"credentials_found": found}, text=f"stopped: {found} credential hit(s)")
             raise
 
 

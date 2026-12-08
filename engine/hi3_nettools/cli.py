@@ -18,7 +18,7 @@ _DANGER_TAG = {Danger.SAFE: "safe", Danger.ACTIVE: "active", Danger.OFFENSIVE: "
 
 def _cmd_list(_args) -> int:
     status = engine_status()
-    print(f"Hi3-Nettools {__version__} — tools:\n")
+    print(f"Hi3-Nettools {__version__} tools:\n")
     cat = None
     for tool in registry.all_tools():
         s = tool.spec
@@ -37,7 +37,7 @@ def _cmd_list(_args) -> int:
 
 def _cmd_help(args) -> int:
     if not args.tool:
-        print(f"Hi3-Nettools {__version__} — help\n")
+        print(f"Hi3-Nettools {__version__} help\n")
         print("Run `nettools help <module>` for full help on one module.\n")
         cat = None
         for tool in registry.all_tools():
@@ -126,7 +126,7 @@ def _cmd_serve(args) -> int:
     try:
         import uvicorn
     except ImportError:
-        print("uvicorn not installed — pip install 'uvicorn[standard]'", file=sys.stderr)
+        print("uvicorn not installed: pip install 'uvicorn[standard]'", file=sys.stderr)
         return 1
     from .server.app import create_app
 

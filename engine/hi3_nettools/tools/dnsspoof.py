@@ -56,7 +56,7 @@ class DnsSpoof(NetTool):
                 AsyncSniffer, IP, UDP, DNS, DNSRR, send,
             )
         except ImportError:
-            yield Event.error("scapy not installed — pip install scapy")
+            yield Event.error("scapy not installed: pip install scapy")
             return
 
         events: "queue.Queue[str]" = queue.Queue()
@@ -89,14 +89,14 @@ class DnsSpoof(NetTool):
         try:
             sniffer.start()
         except PermissionError:
-            yield Event.error("permission denied — sniffing needs root (sudo)")
+            yield Event.error("permission denied: sniffing needs root (sudo)")
             return
         except Exception as exc:  # noqa: BLE001
             yield Event.error(f"could not start sniffer: {exc}")
             return
 
         yield Event.line(f"; sniffing {iface}, spoofing '{pattern}' -> {spoof_ip}")
-        yield Event.status("running — cancel the job to stop")
+        yield Event.status("running: cancel the job to stop")
         count = 0
         try:
             while True:
@@ -108,5 +108,5 @@ class DnsSpoof(NetTool):
                     await asyncio.sleep(0.2)
         except asyncio.CancelledError:
             sniffer.stop()
-            yield Event.result({"spoofed": count}, text=f"stopped — {count} answers sent")
+            yield Event.result({"spoofed": count}, text=f"stopped: {count} answers sent")
             raise

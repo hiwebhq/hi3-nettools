@@ -42,7 +42,7 @@ class Dns(NetTool):
             import dns.resolver
             import dns.reversename
         except ImportError:
-            yield Event.error("dnspython not installed — pip install dnspython")
+            yield Event.error("dnspython not installed: pip install dnspython")
             return
 
         rtype = p["record"]

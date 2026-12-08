@@ -166,14 +166,14 @@ class Assess(NetTool):
         key = os.environ.get("ANTHROPIC_API_KEY") or config.load().get("anthropic_api_key", "")
         if not key:
             yield Event.error(
-                "no Anthropic API key — set anthropic_api_key in `settings` or the "
+                "no Anthropic API key: set anthropic_api_key in `settings` or the "
                 "ANTHROPIC_API_KEY environment variable")
             return
 
         findings = (p["findings"] or "").strip()
         target = (p["target"] or "").strip()
         if not findings and target:
-            yield Event.line(f"; no findings given — quick-sweeping {target} first")
+            yield Event.line(f"; no findings given: quick-sweeping {target} first")
             findings = await run_blocking(_sweep, target, float(p["timeout_ms"]) / 1000.0)
             for ln in findings.splitlines():
                 yield Event.line(ln)

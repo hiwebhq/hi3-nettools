@@ -42,6 +42,6 @@ class VulnScan(NetTool):
         if p["ports"]:
             cmd += ["-p", p["ports"]]
         cmd.append(target)
-        yield Event.line("; NSE vuln scripts can be slow — streaming as results arrive")
+        yield Event.line("; NSE vuln scripts can be slow: streaming as results arrive")
         async for ev in run_subprocess(cmd, timeout=1800):
             yield ev

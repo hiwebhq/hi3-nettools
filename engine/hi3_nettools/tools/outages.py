@@ -89,7 +89,7 @@ class Outages(NetTool):
             cnt = row.get("event_cnt", 0)
             tag = f" ({code})" if code and code != name else ""
             yield Event.line(
-                f"{i:2}. {name}{tag}  —  {cnt} event{'s' if cnt != 1 else ''}, "
+                f"{i:2}. {name}{tag}: {cnt} event{'s' if cnt != 1 else ''}, "
                 f"score {score:,.0f}")
             listed.append({"name": name, "code": code, "events": cnt,
                            "score": round(float(score))})

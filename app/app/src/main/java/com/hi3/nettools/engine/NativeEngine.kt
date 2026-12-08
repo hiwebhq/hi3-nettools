@@ -86,7 +86,7 @@ class NativeEngine(private val context: Context) {
         return flow {
             if (tool == null) {
                 emit(StreamEvent("error",
-                    "‘$id’ needs the network engine — switch to Network Engine mode in Settings"))
+                    "‘$id’ needs the network engine: switch to Network Engine mode in Settings"))
                 return@flow
             }
             try {
@@ -224,7 +224,7 @@ class NativeEngine(private val context: Context) {
         spec = tool("dns", "DNS Lookup", "discovery", "safe",
             "Resolve DNS records (A/AAAA/MX/NS/TXT/CNAME/SOA/PTR).",
             doc = "A built-in DNS client that queries your network's resolver directly " +
-                "over UDP — works offline against a private/internal DNS server. Set a " +
+                "over UDP. It works offline against a private/internal DNS server. Set a " +
                 "server to override the system resolver. No root.",
             params = listOf(
                 p("name", required = true, help = "Name, or IP for PTR.", ph = "host.internal"),
@@ -239,7 +239,7 @@ class NativeEngine(private val context: Context) {
         val rtype = pr["record"]?.ifBlank { "A" } ?: "A"
         val server = pr["server"]?.ifBlank { null }
             ?: systemDnsServers().firstOrNull()?.hostAddress
-            ?: run { err("no DNS server known — set one explicitly"); return@NativeTool }
+            ?: run { err("no DNS server known: set one explicitly"); return@NativeTool }
         line("; @$server  $rtype  $name")
         val qname = if (rtype == "PTR") ptrName(name) else name
         val records = runCatching { DnsClient.query(server, qname, rtype) }.getOrElse {
@@ -256,7 +256,7 @@ class NativeEngine(private val context: Context) {
     private fun portscan() = NativeTool(
         spec = tool("portscan", "Port Scan", "discovery", "active",
             "TCP connect-scan a host for open ports.",
-            doc = "A parallel TCP connect scan — fully native, no root. `ports` takes a " +
+            doc = "A parallel TCP connect scan, fully native, no root. `ports` takes a " +
                 "range (1-1024), a list (22,80,443), or 'top'. UDP scanning needs the " +
                 "network engine (raw sockets).",
             params = listOf(
@@ -318,7 +318,7 @@ class NativeEngine(private val context: Context) {
             "Trace the path to a host (best-effort, via the system ping).",
             doc = "Builds a hop list by invoking the device's own ping binary with " +
                 "increasing TTL. Works without root on many devices but some restrict " +
-                "it — if you see no hops, use the network engine's traceroute.",
+                "it. If you see no hops, use the network engine's traceroute.",
             params = listOf(
                 p("target", required = true, ph = "example.com"),
                 p("max_hops", "int", default = "20"),
@@ -326,7 +326,7 @@ class NativeEngine(private val context: Context) {
     ) { pr ->
         val target = pr["target"].orEmpty()
         if (target.isBlank()) { err("target is required"); return@NativeTool }
-        if (!hasSystemPing()) { err("no usable ping binary on this device — use the network engine"); return@NativeTool }
+        if (!hasSystemPing()) { err("no usable ping binary on this device: use the network engine"); return@NativeTool }
         val maxHops = pr["max_hops"]?.toIntOrNull() ?: 20
         val dest = runCatching { InetAddress.getByName(target).hostAddress }.getOrDefault(target)
         line("traceroute to $target ($dest), $maxHops hops max")
@@ -354,7 +354,7 @@ class NativeEngine(private val context: Context) {
         spec = tool("fingerprint", "Service Banners", "mapping", "active",
             "Grab banners from open ports to guess services (light).",
             doc = "Connects to the given ports, reads any banner, and guesses the service " +
-                "from the port and banner text. This is lightweight service detection — " +
+                "from the port and banner text. This is lightweight service detection; " +
                 "it does NOT do OS detection or deep version probing; use the network " +
                 "engine's nmap-based fingerprint/vulnscan for that.",
             params = listOf(
@@ -636,7 +636,7 @@ class NativeEngine(private val context: Context) {
             val cnt = row.optInt("event_cnt", 0)
             val tag = if (code.isNotBlank() && code != name) " ($code)" else ""
             line(String.format(java.util.Locale.US,
-                "%2d. %s%s  —  %d event%s, score %,.0f",
+                "%2d. %s%s: %d event%s, score %,.0f",
                 i + 1, name, tag, cnt, if (cnt != 1) "s" else "", score))
             outRows.add(listOf("$name$tag", "$cnt",
                 String.format(java.util.Locale.US, "%,.0f", score)))
@@ -1024,12 +1024,12 @@ class NativeEngine(private val context: Context) {
     ) { pr ->
         val key = prefs.anthropicApiKey
         if (key.isBlank()) {
-            err("no Anthropic API key — set it in Settings (AI assessment)"); return@NativeTool
+            err("no Anthropic API key: set it in Settings (AI assessment)"); return@NativeTool
         }
         var findings = pr["findings"].orEmpty().trim()
         val target = pr["target"].orEmpty().trim()
         if (findings.isBlank() && target.isNotBlank()) {
-            line("; no findings given — quick-sweeping $target first")
+            line("; no findings given: quick-sweeping $target first")
             val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
                 err("cannot resolve $target"); return@NativeTool }
             val open = scanPorts(addr, parsePorts("top"), 600).sorted()
@@ -1309,7 +1309,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.22.0-native"
+        const val VERSION = "0.23.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1331,21 +1331,21 @@ class NativeEngine(private val context: Context) {
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(
             engineOnly("vulnscan", "Vulnerability Scan", "mapping", "active",
-                "nmap NSE vuln scripts — needs the network engine."),
+                "nmap NSE vuln scripts. Needs the network engine."),
             engineOnly("forge", "Packet Forge", "packet", "offensive",
-                "Raw TCP/UDP/ICMP crafting — needs raw sockets (network engine / root)."),
+                "Raw TCP/UDP/ICMP crafting. Needs raw sockets (network engine / root)."),
             engineOnly("capture", "Packet Capture", "capture", "offensive",
-                "PCAP capture — needs tcpdump + root (network engine)."),
+                "PCAP capture. Needs tcpdump + root (network engine)."),
             engineOnly("mitm", "MITM (ARP spoof)", "mitm", "offensive",
-                "ARP-spoof interception — needs raw sockets/root (network engine)."),
+                "ARP-spoof interception. Needs raw sockets/root (network engine)."),
             engineOnly("dnsspoof", "DNS Spoof", "mitm", "offensive",
-                "Forged DNS answers — needs raw sockets/root (network engine)."),
+                "Forged DNS answers. Needs raw sockets/root (network engine)."),
             engineOnly("creds", "Credential Sniffer", "mitm", "offensive",
-                "Live traffic dissection — needs sniffing/root (network engine)."),
+                "Live traffic dissection. Needs sniffing/root (network engine)."),
             engineOnly("msf", "Metasploit RPC", "exploit", "offensive",
-                "Metasploit exploits — needs msfrpcd (network engine)."),
+                "Metasploit exploits. Needs msfrpcd (network engine)."),
             engineOnly("bruteforce", "Credential Brute", "exploit", "offensive",
-                "THC-hydra — needs the network engine."),
+                "THC-hydra. Needs the network engine."),
         )
     }
 }
@@ -1714,7 +1714,7 @@ private object DnsClient {
             val truncated = (buf[2].toInt() and 0x02) != 0   // TC bit in the flags
             if (records.isEmpty() && truncated) {
                 throw IllegalStateException(
-                    "response truncated (record too large for UDP) — TCP queries aren't " +
+                    "response truncated (record too large for UDP). TCP queries aren't " +
                         "supported in standalone mode; use the network engine for this record")
             }
             return records

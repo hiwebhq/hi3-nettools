@@ -60,12 +60,12 @@ class Msf(NetTool):
         try:
             from pymetasploit3.msfrpc import MsfRpcClient  # type: ignore
         except ImportError:
-            yield Event.error("pymetasploit3 not installed — pip install pymetasploit3")
+            yield Event.error("pymetasploit3 not installed: pip install pymetasploit3")
             return
 
         password = p["password"] or os.environ.get("MSF_RPC_PASSWORD", "")
         if not password:
-            yield Event.error("no RPC password — set the password param or MSF_RPC_PASSWORD")
+            yield Event.error("no RPC password: set the password param or MSF_RPC_PASSWORD")
             return
 
         yield Event.line(f"; connecting to msfrpcd {p['host']}:{p['port']} (ssl={p['ssl']})")
@@ -128,6 +128,6 @@ class Msf(NetTool):
             result = await run_blocking(exp.execute)
         job = result.get("job_id")
         uuid = result.get("uuid")
-        yield Event.line(f"; launched — job_id={job} uuid={uuid}")
+        yield Event.line(f"; launched: job_id={job} uuid={uuid}")
         yield Event.result({"job_id": job, "uuid": uuid},
-                           text="launched — check `action=sessions` for a shell")
+                           text="launched: check `action=sessions` for a shell")

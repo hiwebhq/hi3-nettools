@@ -76,6 +76,6 @@ class BruteForce(NetTool):
             cmd += p["extra"].split()
         cmd += [p["target"], p["service"]]
 
-        yield Event.line("; hydra is active and noisy — authorized targets only")
+        yield Event.line("; hydra is active and noisy: authorized targets only")
         async for ev in run_subprocess(cmd, timeout=3600):
             yield ev

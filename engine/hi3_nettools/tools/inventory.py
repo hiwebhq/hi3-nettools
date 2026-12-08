@@ -53,7 +53,7 @@ class Inventory(NetTool):
         try:
             from scapy.all import ARP, Ether, srp, conf  # type: ignore
         except ImportError:
-            yield Event.error("scapy not installed — pip install scapy")
+            yield Event.error("scapy not installed: pip install scapy")
             return
 
         yield Event.line(f"; ARP-scanning {cidr} …")
@@ -63,7 +63,7 @@ class Inventory(NetTool):
                             timeout=p["timeout"], verbose=0)
             )
         except PermissionError:
-            yield Event.error("permission denied — ARP scan needs root (sudo)")
+            yield Event.error("permission denied: ARP scan needs root (sudo)")
             return
         except Exception as exc:  # noqa: BLE001
             yield Event.error(f"{type(exc).__name__}: {exc}")

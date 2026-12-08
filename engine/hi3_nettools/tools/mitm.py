@@ -51,7 +51,7 @@ class Mitm(NetTool):
         try:
             from scapy.all import ARP, Ether, send, getmacbyip, srp  # type: ignore
         except ImportError:
-            yield Event.error("scapy not installed — pip install scapy")
+            yield Event.error("scapy not installed: pip install scapy")
             return
 
         try:
@@ -61,7 +61,7 @@ class Mitm(NetTool):
             yield Event.error(f"ARP resolution failed: {exc}")
             return
         if not tmac or not gmac:
-            yield Event.error("could not resolve target/gateway MAC — are they reachable?")
+            yield Event.error("could not resolve target/gateway MAC: are they reachable?")
             return
 
         yield Event.line(f"; target {target} is-at {tmac}")
@@ -70,7 +70,7 @@ class Mitm(NetTool):
         yield Event.line(";   linux : sysctl -w net.ipv4.ip_forward=1")
         yield Event.line(";   macOS : sysctl -w net.inet.ip.forwarding=1")
         yield Event.line("; then point a proxy at the flow, e.g.:  mitmproxy --mode transparent")
-        yield Event.status("poisoning — cancel the job to stop and restore")
+        yield Event.status("poisoning: cancel the job to stop and restore")
 
         def poison() -> None:
             # Tell target we are the gateway, and the gateway we are the target.
@@ -88,7 +88,7 @@ class Mitm(NetTool):
                 try:
                     await run_blocking(poison)
                 except PermissionError:
-                    yield Event.error("permission denied — ARP injection needs root (sudo)")
+                    yield Event.error("permission denied: ARP injection needs root (sudo)")
                     return
                 rounds += 1
                 if rounds % 5 == 0:

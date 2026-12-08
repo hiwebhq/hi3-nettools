@@ -73,10 +73,10 @@ async def run_subprocess(
             stderr=asyncio.subprocess.STDOUT,
         )
     except FileNotFoundError:
-        yield Event.error(f"command not found: {cmd[0]!r} — is it installed and on PATH?")
+        yield Event.error(f"command not found: {cmd[0]!r}: is it installed and on PATH?")
         return
     except PermissionError:
-        yield Event.error(f"permission denied running {cmd[0]!r} — try with sudo")
+        yield Event.error(f"permission denied running {cmd[0]!r}: try with sudo")
         return
 
     assert proc.stdout is not None
