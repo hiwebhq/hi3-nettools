@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "0.18.0",
+  "versionCode": 20,
+  "versionName": "0.19.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "0ef8e71ab6f97a250491b8e19ee1a3aceb9693d4b197b66a210ab4d242f36109",
-  "notes": "Tier 2 per-module views: ping latency sparkline, traceroute/discover/fingerprint tables, http headers table, netinfo card. New sparkline block kind."
+  "sha256": "0a59aee996de14150df4a322ecb911c5ab33a3189e6e9c4642c937e5948223fb",
+  "notes": "Tier 2 wave 2 views: inetcheck (stats+card+latency table), outages (ranked table), services (device table), netwatch (live changes table with per-row color). Adds per-row table tones."
 }

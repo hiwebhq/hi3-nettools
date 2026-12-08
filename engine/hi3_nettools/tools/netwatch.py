@@ -14,6 +14,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 
 async def _ping(ip: str, timeout: int) -> bool:
@@ -87,6 +88,9 @@ class NetWatch(NetTool):
                          f"every {interval}s. Stop to end.")
         known: set[str] = set()
         first = True
+        # Accumulated change log, newest first, for the structured view.
+        change_rows: list[list[str]] = []
+        change_tones: list[str] = []
         try:
             while True:
                 t0 = time.time()
@@ -100,12 +104,25 @@ class NetWatch(NetTool):
                     joined = live - known
                     left = known - live
                     for ip in sorted(joined):
-                        yield Event.line(f"+ {time.strftime('%H:%M:%S')}  {ip} joined")
+                        hms = time.strftime("%H:%M:%S")
+                        yield Event.line(f"+ {hms}  {ip} joined")
+                        change_rows.insert(0, [hms, ip, "joined"])
+                        change_tones.insert(0, "good")
                     for ip in sorted(left):
-                        yield Event.line(f"- {time.strftime('%H:%M:%S')}  {ip} left")
-                    if not joined and not left:
-                        yield Event.status(f"no change ({len(live)} up)")
+                        hms = time.strftime("%H:%M:%S")
+                        yield Event.line(f"- {hms}  {ip} left")
+                        change_rows.insert(0, [hms, ip, "left"])
+                        change_tones.insert(0, "bad")
                 known = live
+                yield Event.result(
+                    {"up": len(live), "changes": len(change_rows),
+                     "view": view(
+                         stats(stat("Hosts up", len(live)),
+                               stat("Changes", len(change_rows))),
+                         table(["Time", "Host", "Event"], change_rows[:50],
+                               title="Changes (newest first)", ip_col=1,
+                               tones=change_tones[:50]))},
+                    text=f"{len(live)} up, {len(change_rows)} change(s)")
                 elapsed = time.time() - t0
                 await asyncio.sleep(max(0.0, interval - elapsed))
         except asyncio.CancelledError:

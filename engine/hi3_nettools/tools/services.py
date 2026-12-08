@@ -16,6 +16,7 @@ from typing import AsyncIterator
 from ..base import NetTool
 from ..devid import guess_device_type
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 _MDNS_ADDR = ("224.0.0.251", 5353)
 _SSDP_ADDR = ("239.255.255.250", 1900)
@@ -207,6 +208,7 @@ class Services(NetTool):
             run_blocking(_collect_ssdp, float(dur)),
         )
 
+        dev_rows: list[list[str]] = []
         yield Event.line("")
         yield Event.line("=== mDNS / Bonjour ===")
         instances = sorted(mdns["instances"])
@@ -221,6 +223,8 @@ class Services(NetTool):
             yield Event.line(label)
         for ip, names in sorted(mdns["addrs"].items()):
             yield Event.line(f"  {ip}  ({', '.join(sorted(names))})")
+            dev_rows.append([ip, ", ".join(sorted(names)),
+                             guess_device_type(services=list(names)) or "-"])
 
         yield Event.line("")
         yield Event.line("=== SSDP / UPnP ===")
@@ -232,9 +236,15 @@ class Services(NetTool):
             yield Event.line(f"  {d['ip']}  {d['server'] or '(device)'}{extra}")
             if d["location"]:
                 yield Event.line(f"      {d['location']}")
+            dev_rows.append([d["ip"], d["server"] or "(device)", kind or "-"])
 
         yield Event.result(
-            {"mdns": instances, "ssdp": [d["ip"] for d in ssdp]},
+            {"mdns": instances, "ssdp": [d["ip"] for d in ssdp],
+             "view": view(
+                 stats(stat("mDNS", len(instances)), stat("UPnP", len(ssdp))),
+                 table(["IP", "Device / service", "Type"], dev_rows,
+                       title="Discovered devices", ip_col=0),
+             )},
             text=f"{len(instances)} mDNS, {len(ssdp)} UPnP",
         )
         yield Event.status("done")

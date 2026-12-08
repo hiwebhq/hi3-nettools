@@ -440,6 +440,7 @@ class NativeEngine(private val context: Context) {
         line("listening ${dur}s for mDNS + SSDP announcements …")
         val mdns = collectMdns(dur)
         val ssdp = collectSsdp(dur)
+        val devRows = ArrayList<List<String>>()
         line("")
         line("=== mDNS / Bonjour ===")
         if (mdns.instances.isEmpty()) line("; nothing answered (the network may block multicast)")
@@ -449,6 +450,8 @@ class NativeEngine(private val context: Context) {
         }
         mdns.addrs.entries.sortedBy { ipKey(it.key) }.forEach { (ip, names) ->
             line("  $ip  (${names.sorted().joinToString(", ")})")
+            devRows.add(listOf(ip, names.sorted().joinToString(", "),
+                guessDeviceType(services = names.toList()).ifBlank { "-" }))
         }
         line("")
         line("=== SSDP / UPnP ===")
@@ -458,8 +461,13 @@ class NativeEngine(private val context: Context) {
             line("  ${d.ip}  ${d.server.ifBlank { "(device)" }}" +
                 if (kind.isNotBlank()) "   [$kind]" else "")
             if (d.location.isNotBlank()) line("      ${d.location}")
+            devRows.add(listOf(d.ip, d.server.ifBlank { "(device)" }, kind.ifBlank { "-" }))
         }
-        result("${mdns.instances.size} mDNS, ${ssdp.size} UPnP")
+        resultView("${mdns.instances.size} mDNS, ${ssdp.size} UPnP",
+            vStats(vStat("mDNS", mdns.instances.size), vStat("UPnP", ssdp.size)),
+            vTable(listOf("IP", "Device / service", "Type"), devRows,
+                title = "Discovered devices", ipCol = 0),
+        )
     }
 
     private fun speedtest() = NativeTool(
@@ -548,17 +556,19 @@ class NativeEngine(private val context: Context) {
     ) { pr ->
         val timeout = (pr["timeout"]?.toIntOrNull() ?: 5).coerceAtLeast(1) * 1000
         var reachable = 0
+        val latRows = ArrayList<List<String>>()
         line("=== latency / reachability ===")
         for ((label, host) in listOf(
             "Cloudflare 1.1.1.1" to "1.1.1.1", "Google 8.8.8.8" to "8.8.8.8",
             "Quad9 9.9.9.9" to "9.9.9.9")) {
             val ms = tcpLatency(host, 443, timeout)
-            if (ms == null) line("  $label: unreachable")
-            else { reachable++; line("  $label: ${"%.0f".format(ms)} ms") }
+            if (ms == null) { line("  $label: unreachable"); latRows.add(listOf(label, "unreachable")) }
+            else { reachable++; line("  $label: ${"%.0f".format(ms)} ms"); latRows.add(listOf(label, "${"%.0f".format(ms)} ms")) }
         }
         val online = reachable > 0
         line("")
         line("internet: ${if (online) "reachable" else "NOT reachable"} ($reachable/3 targets)")
+        val idFields = ArrayList<JSONObject>()
         if (online) {
             line("")
             line("=== public identity ===")
@@ -570,9 +580,19 @@ class NativeEngine(private val context: Context) {
                 val loc = listOf("city", "region", "country").mapNotNull {
                     info.optString(it, "").ifBlank { null } }.joinToString(", ")
                 if (loc.isNotBlank()) line("  location : $loc")
+                idFields.add(vField("Public IP", info.optString("ip", "?")))
+                idFields.add(vField("ISP / ASN", info.optString("org", "?")))
+                if (loc.isNotBlank()) idFields.add(vField("Location", loc))
             }
         }
-        result(if (online) "online" else "offline")
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vStats(
+            vStat("Internet", if (online) "online" else "offline", if (online) "good" else "bad"),
+            vStat("Reachable", "$reachable/3", if (reachable == 3) "good" else if (online) "warn" else "bad"),
+        ))
+        if (idFields.isNotEmpty()) blocks.add(vCard("Uplink", idFields))
+        blocks.add(vTable(listOf("Target", "Latency"), latRows, title = "Resolver latency"))
+        resultView(if (online) "online" else "offline", *blocks.toTypedArray())
     }
 
     private fun outages() = NativeTool(
@@ -606,6 +626,7 @@ class NativeEngine(private val context: Context) {
             line("No notable outages reported in this window.")
             result("no outages"); return@NativeTool
         }
+        val outRows = ArrayList<List<String>>()
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             val ent = row.optJSONObject("entity")
@@ -617,10 +638,16 @@ class NativeEngine(private val context: Context) {
             line(String.format(java.util.Locale.US,
                 "%2d. %s%s  —  %d event%s, score %,.0f",
                 i + 1, name, tag, cnt, if (cnt != 1) "s" else "", score))
+            outRows.add(listOf("$name$tag", "$cnt",
+                String.format(java.util.Locale.US, "%,.0f", score)))
         }
         line("")
         line("Higher score means more disruption. Source: IODA (Georgia Tech).")
-        result("${rows.length()} affected ${scope}(s)")
+        resultView("${rows.length()} affected ${scope}(s)",
+            vStats(vStat("Affected ${scope}s", rows.length())),
+            vTable(listOf("Name", "Events", "Score"), outRows,
+                title = "Most disrupted (last ${hours}h)"),
+        )
     }
 
     private fun netwatch() = NativeTool(
@@ -645,6 +672,9 @@ class NativeEngine(private val context: Context) {
         line("watching $cidr (${hosts.size} hosts), every ${interval}s. Stop to end.")
         var known = emptySet<String>()
         var first = true
+        // Accumulated change log, newest first, for the structured view.
+        val changeRows = ArrayList<List<String>>()
+        val changeTones = ArrayList<String>()
         while (true) {
             currentCoroutineContext().ensureActive()
             val live = sweep(hosts, timeout).toSet()
@@ -654,12 +684,21 @@ class NativeEngine(private val context: Context) {
                 first = false
             } else {
                 (live - known).sortedBy { ipKey(it) }.forEach {
-                    line("+ ${nowHms()}  $it joined") }
+                    line("+ ${nowHms()}  $it joined")
+                    changeRows.add(0, listOf(nowHms(), it, "joined")); changeTones.add(0, "good")
+                }
                 (known - live).sortedBy { ipKey(it) }.forEach {
-                    line("- ${nowHms()}  $it left") }
-                if (live == known) result("no change (${live.size} up)")
+                    line("- ${nowHms()}  $it left")
+                    changeRows.add(0, listOf(nowHms(), it, "left")); changeTones.add(0, "bad")
+                }
             }
             known = live
+            val shown = changeRows.take(50)
+            resultView("${live.size} up, ${changeRows.size} change(s)",
+                vStats(vStat("Hosts up", live.size), vStat("Changes", changeRows.size)),
+                vTable(listOf("Time", "Host", "Event"), shown,
+                    title = "Changes (newest first)", ipCol = 1,
+                    tones = changeTones.take(50)))
             delay(interval * 1000L)
         }
         @Suppress("UNREACHABLE_CODE") Unit
@@ -1270,7 +1309,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.18.0-native"
+        const val VERSION = "0.19.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1338,13 +1377,15 @@ private fun vStats(vararg items: JSONObject): JSONObject =
     JSONObject().put("kind", "stats").put("items", JSONArray(items.toList()))
 
 private fun vTable(columns: List<String>, rows: List<List<String>>,
-                   title: String = "", ipCol: Int = -1): JSONObject =
+                   title: String = "", ipCol: Int = -1,
+                   tones: List<String>? = null): JSONObject =
     JSONObject().put("kind", "table")
         .put("columns", JSONArray(columns))
         .put("rows", JSONArray(rows.map { JSONArray(it) }))
         .apply {
             if (title.isNotEmpty()) put("title", title)
             if (ipCol >= 0) put("ip_col", ipCol)
+            if (tones != null) put("tones", JSONArray(tones))
         }
 
 private fun vField(label: String, value: Any, tone: String = ""): JSONObject =

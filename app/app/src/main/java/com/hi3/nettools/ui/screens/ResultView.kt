@@ -98,6 +98,7 @@ private fun TableBlock(b: JSONObject, onIp: (String) -> Unit) {
     val ipCol = if (b.has("ip_col")) b.optInt("ip_col", -1) else -1
     val title = b.optString("title")
     val rows = (0 until rowsArr.length()).map { rowsArr.optJSONArray(it).toStrList() }
+    val tones = b.optJSONArray("tones").toStrList()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (title.isNotBlank())
@@ -109,9 +110,9 @@ private fun TableBlock(b: JSONObject, onIp: (String) -> Unit) {
         }
         // Wide tables read better as one card per row; narrow ones as a grid.
         if (columns.size > 4) {
-            rows.forEach { RecordCard(columns, it, ipCol, onIp) }
+            rows.forEachIndexed { i, r -> RecordCard(columns, r, ipCol, onIp, tones.getOrNull(i)) }
         } else {
-            GridTable(columns, rows, ipCol, onIp)
+            GridTable(columns, rows, ipCol, onIp, tones)
         }
     }
 }
@@ -123,6 +124,7 @@ private fun GridTable(
     rows: List<List<String>>,
     ipCol: Int,
     onIp: (String) -> Unit,
+    tones: List<String> = emptyList(),
 ) {
     Card(colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surface)) {
@@ -136,11 +138,13 @@ private fun GridTable(
             }
             HorizontalDivider()
             rows.forEachIndexed { r, row ->
+                val rowTone = toneColor(tones.getOrNull(r) ?: "")
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     columns.indices.forEach { c ->
                         val cell = row.getOrElse(c) { "" }
-                        Cell(cell, Modifier.weight(1f), tappable = (c == ipCol), onIp = onIp)
+                        Cell(cell, Modifier.weight(1f), tappable = (c == ipCol),
+                            onIp = onIp, overrideColor = rowTone)
                     }
                 }
                 if (r < rows.size - 1) HorizontalDivider(
@@ -157,7 +161,9 @@ private fun RecordCard(
     row: List<String>,
     ipCol: Int,
     onIp: (String) -> Unit,
+    tone: String? = null,
 ) {
+    val rowTone = toneColor(tone ?: "")
     Card(colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(12.dp),
@@ -170,7 +176,7 @@ private fun RecordCard(
                         Modifier.widthIn(min = 72.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     Cell(cell, Modifier.weight(1f), tappable = (c == ipCol), onIp = onIp,
-                        emphasize = (c == 0))
+                        emphasize = (c == 0), overrideColor = rowTone)
                 }
             }
         }
@@ -184,11 +190,12 @@ private fun Cell(
     tappable: Boolean = false,
     emphasize: Boolean = false,
     onIp: (String) -> Unit = {},
+    overrideColor: Color? = null,
 ) {
     val isIp = tappable && validIpv4(text)
     val color = when {
         isIp -> MaterialTheme.colorScheme.primary
-        emphasize -> MaterialTheme.colorScheme.onSurface
+        overrideColor != null -> overrideColor
         else -> MaterialTheme.colorScheme.onSurface
     }
     Text(

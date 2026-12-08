@@ -15,6 +15,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 _API = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary"
 
@@ -95,6 +96,14 @@ class Outages(NetTool):
 
         yield Event.line("")
         yield Event.line("Higher score means more disruption. Source: IODA (Georgia Tech).")
-        yield Event.result({"count": len(listed), "scope": scope, "outages": listed},
-                           text=f"{len(listed)} affected {scope}(s)")
+        out_rows = [[o["name"] + (f" ({o['code']})" if o["code"] and o["code"] != o["name"] else ""),
+                     o["events"], f"{o['score']:,}"] for o in listed]
+        yield Event.result(
+            {"count": len(listed), "scope": scope, "outages": listed,
+             "view": view(
+                 stats(stat(f"Affected {scope}s", len(listed))),
+                 table(["Name", "Events", "Score"], out_rows,
+                       title=f"Most disrupted (last {hours}h)"),
+             )},
+            text=f"{len(listed)} affected {scope}(s)")
         yield Event.status("done")

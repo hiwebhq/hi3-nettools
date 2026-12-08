@@ -34,7 +34,7 @@ def stats(*items: dict) -> dict:
 
 
 def table(columns: list[str], rows: list[list[Any]], title: str = "",
-          ip_col: Optional[int] = None) -> dict:
+          ip_col: Optional[int] = None, tones: Optional[list[str]] = None) -> dict:
     d: dict[str, Any] = {
         "kind": "table",
         "columns": list(columns),
@@ -44,6 +44,8 @@ def table(columns: list[str], rows: list[list[Any]], title: str = "",
         d["title"] = title
     if ip_col is not None:
         d["ip_col"] = ip_col
+    if tones is not None:
+        d["tones"] = list(tones)   # one tone per row: good/warn/bad/""
     return d
 
 

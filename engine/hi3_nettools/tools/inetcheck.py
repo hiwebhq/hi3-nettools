@@ -15,6 +15,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import card, field, stat, stats, table, view
 
 # (label, host, port) targets for a quick reachability + latency read.
 _TARGETS = [
@@ -97,9 +98,30 @@ class InetCheck(NetTool):
             except Exception as e:  # noqa: BLE001
                 yield Event.line(f"  public lookup failed: {e}")
 
+        lat_rows = []
+        for label, host, _ in _TARGETS:
+            ms = latencies.get(host)
+            lat_rows.append([label, f"{ms:.0f} ms" if ms is not None else "unreachable"])
+        blocks = [stats(
+            stat("Internet", "online" if online else "offline", "good" if online else "bad"),
+            stat("Reachable", f"{reachable}/{len(_TARGETS)}",
+                 "good" if reachable == len(_TARGETS) else ("warn" if online else "bad")),
+        )]
+        id_fields = []
+        if info.get("ip"):
+            id_fields.append(field("Public IP", info.get("ip")))
+        if info.get("org"):
+            id_fields.append(field("ISP / ASN", info.get("org")))
+        loc = ", ".join(x for x in (info.get("city"), info.get("region"),
+                                    info.get("country")) if x)
+        if loc:
+            id_fields.append(field("Location", loc))
+        if id_fields:
+            blocks.append(card("Uplink", id_fields))
+        blocks.append(table(["Target", "Latency"], lat_rows, title="Resolver latency"))
         yield Event.result(
             {"online": online, "reachable": reachable, "latency_ms": latencies,
-             "public_ip": info.get("ip"), "isp": info.get("org")},
+             "public_ip": info.get("ip"), "isp": info.get("org"), "view": view(*blocks)},
             text="online" if online else "offline",
         )
         yield Event.status("done")
