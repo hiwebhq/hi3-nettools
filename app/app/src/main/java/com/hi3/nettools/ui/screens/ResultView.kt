@@ -1,5 +1,6 @@
 package com.hi3.nettools.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -7,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,6 +53,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "stats" -> StatRow(b.optJSONArray("items"))
                 "table" -> TableBlock(b, onIp)
                 "card" -> CardBlock(b)
+                "spark" -> SparkBlock(b)
             }
         }
     }
@@ -195,6 +200,45 @@ private fun Cell(
         fontWeight = if (emphasize) FontWeight.Medium else FontWeight.Normal,
         textDecoration = if (isIp) TextDecoration.Underline else null,
     )
+}
+
+@Composable
+private fun SparkBlock(b: JSONObject) {
+    val arr = b.optJSONArray("values") ?: return
+    val values = (0 until arr.length()).map { arr.optDouble(it, 0.0) }
+    if (values.isEmpty()) return
+    val title = b.optString("title")
+    val caption = b.optString("caption")
+    val barColor = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val max = (values.maxOrNull() ?: 1.0).coerceAtLeast(0.001)
+                Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+                    val n = values.size
+                    val gap = 2.dp.toPx()
+                    val barW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+                    values.forEachIndexed { i, v ->
+                        val h = (v / max * size.height).toFloat().coerceAtLeast(2f)
+                        val x = i * (barW + gap)
+                        drawRect(
+                            color = barColor,
+                            topLeft = Offset(x, size.height - h),
+                            size = Size(barW, h),
+                        )
+                    }
+                }
+                if (caption.isNotBlank())
+                    Text(caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+    }
 }
 
 @Composable

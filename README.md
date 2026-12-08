@@ -308,14 +308,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.17
+## Status: v0.18
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
-- ✅ Structured results: tools emit a self-describing view (stat tiles, tables, cards)
-  rendered the same in the app, with table rows carrying the tap-an-IP handoff; the
-  raw stream stays in a console that starts collapsed. Tightened Settings onto one
-  screen with info popups
+- ✅ Structured results: tools emit a self-describing view (stat tiles, tables, cards,
+  and a latency sparkline) rendered the same in the app, with table rows carrying the
+  tap-an-IP handoff; the raw stream stays in a console that starts collapsed. Per-module
+  rich views cover ping, traceroute, discover, fingerprint, dns, http, tls, inventory,
+  portscan, and netinfo. Tightened Settings onto one screen with info popups
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable

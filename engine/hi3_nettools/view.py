@@ -58,5 +58,17 @@ def card(title: str, fields: list[dict]) -> dict:
     return {"kind": "card", "title": title, "fields": [f for f in fields if f]}
 
 
+def spark(title: str, values: list, caption: str = "") -> dict:
+    """A sparkline: a small bar chart of numeric values with a caption."""
+    d: dict[str, Any] = {
+        "kind": "spark",
+        "title": title,
+        "values": [float(v) for v in values],
+    }
+    if caption:
+        d["caption"] = caption
+    return d
+
+
 def view(*blocks: dict) -> dict:
     return {"blocks": [b for b in blocks if b]}

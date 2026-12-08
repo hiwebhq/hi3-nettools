@@ -1,10 +1,15 @@
 """discover — map a subnet and list live hosts (nmap ping sweep)."""
 from __future__ import annotations
 
+import re
 from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
-from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
+
+# "Nmap scan report for host.name (192.168.1.5)" or "... for 192.168.1.5"
+_REPORT_RE = re.compile(r"Nmap scan report for (?:(\S+) \(([\d.]+)\)|([\d.]+))")
 
 
 class Discover(NetTool):
@@ -40,5 +45,21 @@ class Discover(NetTool):
         if p["arp"]:
             cmd.append("-PR")
         cmd.append(cidr)
+        rows: list[list[str]] = []
         async for ev in run_subprocess(cmd, timeout=300):
             yield ev
+            if ev.type is EventType.LINE:
+                m = _REPORT_RE.search(ev.text)
+                if m:
+                    if m.group(2):          # host (ip)
+                        rows.append([m.group(2), m.group(1)])
+                    else:                   # bare ip
+                        rows.append([m.group(3), ""])
+        if rows:
+            yield Event.result(
+                {"hosts": rows,
+                 "view": view(
+                     stats(stat("Hosts up", len(rows))),
+                     table(["IP", "Hostname"], rows, title="Live hosts", ip_col=0),
+                 )},
+                text=f"{len(rows)} host(s) up")

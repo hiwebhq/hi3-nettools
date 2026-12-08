@@ -12,6 +12,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking, run_subprocess
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import card, field, view
 
 _IS_WIN = platform.system() == "Windows"
 _IS_MAC = platform.system() == "Darwin"
@@ -46,8 +47,10 @@ class NetInfo(NetTool):
         # Hostname / local IP (stdlib, no external traffic).
         host = socket.gethostname()
         yield Event.line(f"hostname: {host}")
+        fqdn = ""
         try:
-            yield Event.line(f"fqdn:     {socket.getfqdn()}")
+            fqdn = socket.getfqdn()
+            yield Event.line(f"fqdn:     {fqdn}")
         except Exception:
             pass
 
@@ -86,15 +89,25 @@ class NetInfo(NetTool):
             except OSError:
                 yield Event.line("; /etc/resolv.conf unreadable")
 
+        public = ""
         if p["public_ip"]:
             yield Event.line("")
             yield Event.line("=== public ip ===")
             try:
-                ip = await run_blocking(_public_ip)
-                yield Event.line(f"public ip: {ip}")
-                yield Event.result({"hostname": host, "public_ip": ip})
+                public = await run_blocking(_public_ip)
+                yield Event.line(f"public ip: {public}")
             except Exception as exc:  # noqa: BLE001
                 yield Event.line(f"; lookup failed: {exc}")
+
+        fields = [field("Hostname", host)]
+        if fqdn and fqdn != host:
+            fields.append(field("FQDN", fqdn))
+        if public:
+            fields.append(field("Public IP", public))
+        yield Event.result(
+            {"hostname": host, "public_ip": public or None,
+             "view": view(card("This host", fields))},
+            text="network context reported")
 
 
 def _public_ip() -> str:

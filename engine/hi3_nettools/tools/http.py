@@ -8,6 +8,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 _UA = "hi3-nettools/http"
 _MAX_BODY = 2_000_000  # cap the body we read just to measure its size
@@ -109,4 +110,17 @@ class Http(NetTool):
             yield Event.line(f"{k}: {v}")
         if p["method"] != "HEAD":
             yield Event.line(f"[body {r['body_len']} bytes]")
+
+        status_tone = {2: "good", 3: "warn"}.get(r["status"] // 100, "bad")
+        blocks = [stats(
+            stat("Status", r["status"], status_tone),
+            stat("Time", f"{r['elapsed_ms']} ms"),
+            stat("Size", "-" if p["method"] == "HEAD" else f"{r['body_len']} B"),
+        )]
+        if r["redirects"]:
+            blocks.append(table(["Code", "Redirect to"],
+                                [[c, d] for c, d in r["redirects"]], title="Redirects"))
+        blocks.append(table(["Header", "Value"],
+                            [[k, v] for k, v in r["headers"]], title="Response headers"))
+        r["view"] = view(*blocks)
         yield Event.result(r, text=f"{r['status']} in {r['elapsed_ms']} ms")

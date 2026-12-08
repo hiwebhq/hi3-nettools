@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "0.17.0",
+  "versionCode": 19,
+  "versionName": "0.18.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "fa736b5b6a0ca459b20b4952467099fd2f6eb43aed2e23fcb9fe427747570d45",
-  "notes": "Structured results (tables, stat tiles, cards) with tap-to-handoff rows; output console starts collapsed; tightened Settings onto one screen with info popups."
+  "sha256": "0ef8e71ab6f97a250491b8e19ee1a3aceb9693d4b197b66a210ab4d242f36109",
+  "notes": "Tier 2 per-module views: ping latency sparkline, traceroute/discover/fingerprint tables, http headers table, netinfo card. New sparkline block kind."
 }

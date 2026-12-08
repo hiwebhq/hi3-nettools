@@ -120,23 +120,30 @@ class NativeEngine(private val context: Context) {
                 "(/proc/net/arp when readable). Fully offline. No root.",
             params = listOf()),
     ) { _ ->
-        line("hostname: ${runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("?")}")
+        val hostname = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("?")
+        line("hostname: $hostname")
         line("")
         line("=== interfaces ===")
+        var primaryIp = ""
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.inetAddresses.hasMoreElements() }
             .forEach { nif ->
-                val addrs = nif.inetAddresses.toList().joinToString(", ") { it.hostAddress ?: "" }
+                val addrList = nif.inetAddresses.toList()
+                val addrs = addrList.joinToString(", ") { it.hostAddress ?: "" }
                 val mac = nif.hardwareAddress?.joinToString(":") { "%02x".format(it) } ?: ""
                 line("${nif.name}  mtu=${runCatching { nif.mtu }.getOrDefault(0)}  $addrs" +
                     if (mac.isNotEmpty()) "  [$mac]" else "")
+                if (primaryIp.isBlank() && !nif.isLoopback)
+                    addrList.firstOrNull { it is Inet4Address }?.hostAddress?.let { primaryIp = it }
             }
         val lp = linkProps()
         line("")
         line("=== gateway / routes ===")
+        var gateway = ""
         lp?.routes?.forEach { r ->
             val via = r.gateway?.hostAddress?.let { "  via $it" } ?: ""
             val def = if (r.isDefaultRoute) "  (default)" else ""
+            if (r.isDefaultRoute) r.gateway?.hostAddress?.let { if (gateway.isBlank()) gateway = it }
             line("${r.destination}$via$def")
         } ?: line("; route info unavailable")
         line("")
@@ -146,11 +153,24 @@ class NativeEngine(private val context: Context) {
         lp?.domains?.let { if (it.isNotBlank()) line("search: $it") }
         line("")
         line("=== arp table ===")
+        val arpRows = ArrayList<List<String>>()
         readArp().let { rows ->
             if (rows.isEmpty()) line("; /proc/net/arp empty or unreadable on this device")
-            else rows.forEach { line("${it.ip}\t${it.mac}\t${it.device}") }
+            else rows.forEach { line("${it.ip}\t${it.mac}\t${it.device}"); arpRows.add(listOf(it.ip, it.mac, it.device)) }
         }
-        result("interfaces + gateway + dns reported")
+        val fields = mutableListOf(
+            vField("Hostname", hostname),
+            vField("IP address", primaryIp.ifBlank { "?" }),
+            vField("Gateway", gateway.ifBlank { "?" }),
+            vField("DNS", dns.joinToString(", ") { it.hostAddress ?: "" }.ifBlank { "?" }),
+        )
+        lp?.domains?.let { if (it.isNotBlank()) fields.add(vField("Search domain", it)) }
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vCard("This device", fields))
+        if (arpRows.isNotEmpty())
+            blocks.add(vTable(listOf("IP", "MAC", "Device"), arpRows,
+                title = "ARP neighbours", ipCol = 0))
+        resultView("interfaces + gateway + dns reported", *blocks.toTypedArray())
     }
 
     private fun ping() = NativeTool(
@@ -171,18 +191,33 @@ class NativeEngine(private val context: Context) {
         }
         line("PING $target (${addr.hostAddress})")
         var ok = 0; var totalMs = 0L
+        val rtts = ArrayList<Double>()
+        var best = Long.MAX_VALUE; var worst = 0L
         for (i in 1..count) {
             currentCoroutineContext().ensureActive()
             var reachable = false
             val ms = measureTimeMillis { reachable = runCatching { addr.isReachable(2000) }.getOrDefault(false) }
-            if (reachable) { ok++; totalMs += ms; line("reply from ${addr.hostAddress}: seq=$i time=${ms}ms") }
-            else line("request $i: timeout")
+            if (reachable) {
+                ok++; totalMs += ms; rtts.add(ms.toDouble())
+                if (ms < best) best = ms; if (ms > worst) worst = ms
+                line("reply from ${addr.hostAddress}: seq=$i time=${ms}ms")
+            } else line("request $i: timeout")
         }
         val loss = ((count - ok) * 100.0 / count)
         line("--- $target statistics ---")
         line("$count sent, $ok received, ${"%.0f".format(loss)}% loss" +
             if (ok > 0) ", avg ${totalMs / ok}ms" else "")
-        result("$ok/$count replied")
+        val avg = if (ok > 0) totalMs / ok else 0
+        val lossTone = if (loss <= 0.0) "good" else if (loss < 50.0) "warn" else "bad"
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vStats(
+            vStat("Received", "$ok/$count"),
+            vStat("Loss", "${"%.0f".format(loss)}%", lossTone),
+            vStat("Avg RTT", if (ok > 0) "$avg ms" else "-"),
+        ))
+        if (rtts.isNotEmpty()) blocks.add(vSpark("Round-trip (ms)", rtts,
+            caption = "min ${best} · avg ${avg} · max ${worst} ms"))
+        resultView("$ok/$count replied", *blocks.toTypedArray())
     }
 
     private fun dns() = NativeTool(
@@ -266,11 +301,16 @@ class NativeEngine(private val context: Context) {
         val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 500
         line("; sweeping ${hosts.size} addresses …")
         val live = sweep(hosts, timeout)
+        val discRows = ArrayList<List<String>>()
         live.forEach { ip ->
             val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault(ip)
             line("$ip\t${if (host != ip) host else ""}")
+            discRows.add(listOf(ip, if (host != ip) host else ""))
         }
-        result("${live.size} host(s) up")
+        resultView("${live.size} host(s) up",
+            vStats(vStat("Hosts up", live.size), vStat("Scanned", hosts.size)),
+            vTable(listOf("IP", "Hostname"), discRows, title = "Live hosts", ipCol = 0),
+        )
     }
 
     private fun traceroute() = NativeTool(
@@ -290,13 +330,24 @@ class NativeEngine(private val context: Context) {
         val maxHops = pr["max_hops"]?.toIntOrNull() ?: 20
         val dest = runCatching { InetAddress.getByName(target).hostAddress }.getOrDefault(target)
         line("traceroute to $target ($dest), $maxHops hops max")
+        val hopRows = ArrayList<List<String>>()
         for (ttl in 1..maxHops) {
             currentCoroutineContext().ensureActive()
             val hop = traceHop(target, ttl)
             line("%2d  %s".format(ttl, hop ?: "*"))
+            if (hop == null) {
+                hopRows.add(listOf("$ttl", "*", ""))
+            } else {
+                val host = runCatching { InetAddress.getByName(hop).canonicalHostName }
+                    .getOrDefault("")
+                hopRows.add(listOf("$ttl", hop, if (host != hop) host else ""))
+            }
             if (hop == dest) break
         }
-        result("done")
+        resultView("${hopRows.size} hop(s)",
+            vStats(vStat("Hops", hopRows.size), vStat("Target", dest)),
+            vTable(listOf("Hop", "IP", "Host"), hopRows, title = "Path to $target", ipCol = 1),
+        )
     }
 
     private fun fingerprint() = NativeTool(
@@ -319,13 +370,19 @@ class NativeEngine(private val context: Context) {
         val ports = parsePorts(pr["ports"]?.ifBlank { "80" } ?: "80")
         val open = scanPorts(addr, ports, 800).sorted()
         if (open.isEmpty()) { line("; no open ports to fingerprint"); result("0"); return@NativeTool }
+        val fpRows = ArrayList<List<String>>()
         for (port in open) {
             currentCoroutineContext().ensureActive()
             val banner = grabBanner(addr, port)
             val svc = serviceName(port)
             line("$port/tcp\t$svc" + if (banner.isNotBlank()) "\t${banner.take(120)}" else "")
+            fpRows.add(listOf("$port", svc, banner.take(120)))
         }
-        result("${open.size} service(s)")
+        resultView("${open.size} service(s)",
+            vStats(vStat("Services", open.size)),
+            vTable(listOf("Port", "Service", "Banner"), fpRows,
+                title = "Services on ${addr.hostAddress}"),
+        )
     }
 
     private fun inventory() = NativeTool(
@@ -725,10 +782,24 @@ class NativeEngine(private val context: Context) {
         chain.forEach { (code, dest) -> line("  $code -> $dest") }
         line("HTTP $status ${c.responseMessage ?: ""}  (${"%.1f".format(elapsedMs)} ms)")
         if (current != url) line("final: $current")
-        c.headerFields.forEach { (k, v) -> if (k != null) line("$k: ${v.joinToString(", ")}") }
+        val hdrRows = ArrayList<List<String>>()
+        c.headerFields.forEach { (k, v) ->
+            if (k != null) { line("$k: ${v.joinToString(", ")}"); hdrRows.add(listOf(k, v.joinToString(", "))) }
+        }
         if (method != "HEAD") line("[body $bodyLen bytes]")
         c.disconnect()
-        result("$status in ${"%.0f".format(elapsedMs)} ms")
+        val statusTone = when (status / 100) { 2 -> "good"; 3 -> "warn"; else -> "bad" }
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vStats(
+            vStat("Status", "$status", statusTone),
+            vStat("Time", "${"%.0f".format(elapsedMs)} ms"),
+            vStat("Size", if (method == "HEAD") "-" else "$bodyLen B"),
+        ))
+        if (chain.isNotEmpty())
+            blocks.add(vTable(listOf("Code", "Redirect to"),
+                chain.map { listOf("${it.first}", it.second) }, title = "Redirects"))
+        blocks.add(vTable(listOf("Header", "Value"), hdrRows, title = "Response headers"))
+        resultView("$status in ${"%.0f".format(elapsedMs)} ms", *blocks.toTypedArray())
     }
 
     private fun tlsCert() = NativeTool(
@@ -1199,7 +1270,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.17.0-native"
+        const val VERSION = "0.18.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1282,6 +1353,11 @@ private fun vField(label: String, value: Any, tone: String = ""): JSONObject =
 
 private fun vCard(title: String, fields: List<JSONObject>): JSONObject =
     JSONObject().put("kind", "card").put("title", title).put("fields", JSONArray(fields))
+
+private fun vSpark(title: String, values: List<Double>, caption: String = ""): JSONObject =
+    JSONObject().put("kind", "spark").put("title", title)
+        .put("values", JSONArray(values))
+        .apply { if (caption.isNotEmpty()) put("caption", caption) }
 
 private fun vView(vararg blocks: JSONObject): JSONObject =
     JSONObject().put("blocks", JSONArray(blocks.toList()))
