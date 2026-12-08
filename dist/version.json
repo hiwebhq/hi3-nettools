@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "0.23.0",
+  "versionCode": 25,
+  "versionName": "0.24.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "2494023c47c4c97ec8352561bb894380599ea9e5b027231b7ec58271d8249deb",
-  "notes": "v0.23.0: tidied the console wording (removed em dashes from status and error messages)."
+  "sha256": "f5521b9ace9111ee7d3737f1f12b3fcc63f048993a2822bffcf90aaa4dfc1ca6",
+  "notes": "Topology map for discover; SSH terminal keyboard fix"
 }
