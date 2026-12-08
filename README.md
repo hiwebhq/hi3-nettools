@@ -1,6 +1,6 @@
 # Hi3-NetTools
 
-**Your network engineer in your pocket.**
+**Network engineer in your pocket!**
 
 Hi3-NetTools is a network discovery and penetration toolkit that runs two ways:
 as a **native Android app** you carry into the field, and as a **desktop project**
@@ -204,7 +204,7 @@ standalone, without root:
 
 > `netinfo` · `ping` · `dns` (built-in resolver client) · `portscan` (TCP
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
-> banners) · `inventory`\* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
+> banners) · `vulnscan` (native assessment) · `inventory`* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
 > `msf` (Metasploit RPC)‡ · `capture` (DNS, via a local VpnService) ·
@@ -220,12 +220,10 @@ still need the network engine. All three are offensive: authorized targets only.
 `†` `outages` runs natively but reads live data online, so it needs internet
 (the outage data lives online); it is not for a disconnected network.
 
-The raw-packet and heavy-engine
-modules (`forge`, `capture`, `mitm`, `dnsspoof`, `creds`, `vulnscan`, `msf`,
-`bruteforce`) can't run unprivileged on-device; they appear in the list but are
-marked "needs network engine." That's an Android constraint (raw sockets and
-pcap need root; nmap/Metasploit/hydra are external engines), not a missing
-feature.
+Three modules (`mitm`, `dnsspoof`, `creds`) can't run unprivileged on-device;
+they appear in the list but are marked "needs network engine." That's an Android
+constraint: ARP spoofing, DNS spoofing for other hosts, and promiscuous capture
+all need raw packet access (root), which the network engine provides.
 
 ### Network engine mode (all 31 modules)
 
@@ -314,8 +312,16 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.28
+## Status: v0.29
 
+- ✅ Native vulnerability assessment: `vulnscan` now runs on-device with no nmap and no
+  root. It scans the target, reads banners, and flags findings ranked worst first:
+  exposed or plaintext services (Telnet, FTP, SMB, RDP, VNC, unauthenticated Redis /
+  MongoDB / Elasticsearch / Docker), service versions with known issues, weak TLS
+  (expired, untrusted, obsolete protocol or cipher), and missing HTTP security headers.
+  Verified on an emulator against scanme.nmap.org (open ports, OpenSSH 6.x, HTTP header
+  gaps) and expired.badssl.com (expired certificate flagged high). The full nmap NSE
+  script set still runs in network mode
 - ✅ On-device DNS capture: a local VpnService captures only the device's DNS lookups
   and leaves every other flow on the normal network, so connectivity is unaffected and
   no root is needed. A live list shows each domain the device and its apps resolve, with
@@ -351,7 +357,7 @@ tool's `ToolSpec`):
   clear of the gesture bar, with a keyboard toggle to read back through history
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
-- ✅ Safety gate: an offensive tool (forge, mitm, dnsspoof, creds, vulnscan, msf,
+- ✅ Safety gate: any tool marked offensive (forge, mitm, dnsspoof, creds, msf,
   bruteforce) confirms before it runs, with a "don't ask again this session" option
 - ✅ Param presets and inline validation: fields flag a bad CIDR, IP, port, or MAC
   before Run (a blocked run highlights the fields), and you can save and re-apply
@@ -368,7 +374,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (24 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (25 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

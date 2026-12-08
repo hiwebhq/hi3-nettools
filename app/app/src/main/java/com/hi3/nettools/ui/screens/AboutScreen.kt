@@ -69,7 +69,7 @@ fun AboutScreen(vm: NettoolsViewModel) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Your network engineer in your pocket",
+            "Network engineer in your pocket!",
             color = MaterialTheme.colorScheme.primary,
             fontSize = 14.sp, fontWeight = FontWeight.Medium,
         )

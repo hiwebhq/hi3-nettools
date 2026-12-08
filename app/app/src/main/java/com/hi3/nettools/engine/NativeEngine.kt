@@ -69,7 +69,7 @@ class NativeEngine(private val context: Context) {
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
-        add(assess())
+        add(assess()); add(vulnScan())
         add(forgeLite()); add(bruteNative()); add(msfNative()); add(captureNative())
     }.associateBy { it.spec.id }
 
@@ -1474,6 +1474,136 @@ class NativeEngine(private val context: Context) {
                 title = "Valid credentials"))
     }
 
+    private fun vulnScan() = NativeTool(
+        spec = tool("vulnscan", "Vulnerability Scan", "mapping", "active",
+            "Assess a host for exposed services, weak TLS, and risky config (native, no root).",
+            doc = "A native vulnerability assessment that needs no nmap and no root. It scans " +
+                "the target's ports, reads service banners, and flags findings: exposed or " +
+                "plaintext services (Telnet, FTP, SMB, RDP, VNC, unauthenticated data stores), " +
+                "service versions with known issues, weak TLS (expired, untrusted, or obsolete " +
+                "protocol or cipher), and missing HTTP security headers. Each finding carries a " +
+                "severity and the result ranks them worst first. For the full nmap NSE script " +
+                "set, use the network engine. Authorized targets only.",
+            params = listOf(
+                p("target", required = true, help = "Host or IP to assess.", ph = "192.168.1.10"),
+                p("ports", default = "common",
+                    help = "Ports: 'common', a list like 22,80,443, or a range like 1-1024.",
+                    ph = "common"),
+                p("timeout_ms", "int", default = "1200", help = "Per-port connect timeout."),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 1200
+        val portSpec = pr["ports"]?.ifBlank { "common" } ?: "common"
+        val ports = if (portSpec.equals("common", true)) VULN_PORTS else parsePorts(portSpec)
+        val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
+            err("cannot resolve $target"); return@NativeTool }
+        val hostAddr = addr.hostAddress ?: target
+        line("; assessing $hostAddr across ${ports.size} ports …")
+
+        val open = scanPorts(addr, ports, timeout)
+        if (open.isEmpty()) {
+            line("; no open ports found")
+            resultView("0 findings", vStats(vStat("Open ports", 0), vStat("High", 0)))
+            return@NativeTool
+        }
+        line("; open: ${open.sorted().joinToString(",")}")
+
+        // (severity, port, finding), severity in high|medium|low|info
+        val findings = mutableListOf<Triple<String, Int, String>>()
+        for (port in open.sorted()) {
+            val banner = grabBanner(addr, port)
+            RISKY_SERVICES[port]?.let { (sev, msg) -> findings.add(Triple(sev, port, msg)) }
+            if (banner.isNotBlank()) {
+                for ((needle, sev, msg) in BANNER_RULES)
+                    if (banner.contains(needle, ignoreCase = true)) findings.add(Triple(sev, port, msg))
+            }
+            if (port in TLS_PORTS)
+                tlsFindings(hostAddr, port, target, timeout).forEach { findings.add(Triple(it.first, port, it.second)) }
+            if (port in HTTP_PORTS)
+                httpHeaderFindings(hostAddr, port).forEach { findings.add(Triple(it.first, port, it.second)) }
+        }
+        if (findings.isEmpty()) line("; open ports look clean of the checks run")
+
+        val order = mapOf("high" to 0, "medium" to 1, "low" to 2, "info" to 3)
+        val ranked = findings.sortedBy { order[it.first] ?: 9 }
+        ranked.forEach { line("[${it.first.uppercase()}] ${it.second}/tcp  ${it.third}") }
+
+        val high = findings.count { it.first == "high" }
+        val med = findings.count { it.first == "medium" }
+        val low = findings.count { it.first == "low" || it.first == "info" }
+        val rows = ranked.map { listOf(it.first.uppercase(), "${it.second}/tcp", it.third) }
+        val tones = ranked.map { when (it.first) { "high" -> "bad"; "medium" -> "warn"; else -> "" } }
+
+        resultView(
+            "${findings.size} finding(s), $high high",
+            vStats(
+                vStat("Open ports", open.size),
+                vStat("High", high, if (high > 0) "bad" else ""),
+                vStat("Medium", med, if (med > 0) "warn" else ""),
+                vStat("Low/info", low),
+            ),
+            vTable(listOf("Severity", "Port", "Finding"), rows,
+                title = "Findings (worst first)", tones = tones),
+        )
+    }
+
+    /** Weak-TLS findings on one port: expired/near-expiry cert, untrusted chain,
+     *  obsolete protocol, or weak cipher. Empty if the port is not TLS or is clean. */
+    private fun tlsFindings(host: String, port: Int, sni: String, timeout: Int): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun checkServerTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        })
+        val ctx = SSLContext.getInstance("TLS").apply { init(null, trustAll, SecureRandom()) }
+        val proto: String; val cipher: String; val cert: X509Certificate
+        try {
+            val s = ctx.socketFactory.createSocket() as SSLSocket
+            s.connect(InetSocketAddress(host, port), timeout)
+            s.sslParameters = s.sslParameters.apply { serverNames = listOf(SNIHostName(sni)) }
+            s.startHandshake()
+            proto = s.session.protocol
+            cipher = s.session.cipherSuite
+            cert = s.session.peerCertificates[0] as X509Certificate
+            s.close()
+        } catch (e: Exception) { return out }
+
+        val daysLeft = (cert.notAfter.time - System.currentTimeMillis()) / 86_400_000L
+        if (daysLeft < 0) out.add("high" to "TLS certificate expired ${-daysLeft} days ago")
+        else if (daysLeft < 15) out.add("medium" to "TLS certificate expires in $daysLeft days")
+        if (proto == "TLSv1" || proto == "TLSv1.1" || proto == "SSLv3")
+            out.add("medium" to "Obsolete TLS protocol negotiated ($proto)")
+        val c = cipher.uppercase()
+        if (listOf("RC4", "NULL", "EXPORT", "DES", "MD5", "ANON").any { c.contains(it) })
+            out.add("medium" to "Weak TLS cipher negotiated ($cipher)")
+        if (!verifyTrust(sni, port, sni, timeout))
+            out.add("medium" to "TLS certificate not trusted by the system store (self-signed or broken chain)")
+        return out
+    }
+
+    /** Missing-security-header findings for a plain-HTTP port. */
+    private fun httpHeaderFindings(host: String, port: Int): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        runCatching {
+            val c = (URL("http://$host:$port/").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 2500; readTimeout = 2500; requestMethod = "GET"
+                instanceFollowRedirects = false
+            }
+            c.connect()
+            val server = c.getHeaderField("Server")
+            if (!server.isNullOrBlank()) out.add("info" to "Server header discloses software: $server")
+            if (c.getHeaderField("Content-Security-Policy").isNullOrBlank())
+                out.add("low" to "Missing Content-Security-Policy header")
+            if (c.getHeaderField("X-Frame-Options").isNullOrBlank())
+                out.add("low" to "Missing X-Frame-Options header (clickjacking)")
+            c.disconnect()
+        }
+        return out
+    }
+
     private fun captureNative() = NativeTool(
         spec = tool("capture", "DNS Capture", "capture", "active",
             "Capture this device's DNS lookups with a local VPN (no root).",
@@ -1593,7 +1723,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.28.0-native"
+        const val VERSION = "0.29.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1614,8 +1744,6 @@ class NativeEngine(private val context: Context) {
 
         /** Tools that can't run unprivileged on-device; shown greyed in standalone. */
         private val ENGINE_ONLY: List<Tool> = listOf(
-            engineOnly("vulnscan", "Vulnerability Scan", "mapping", "active",
-                "nmap NSE vuln scripts. Needs the network engine."),
             engineOnly("mitm", "MITM (ARP spoof)", "mitm", "offensive",
                 "ARP-spoof interception. Needs raw sockets/root (network engine)."),
             engineOnly("dnsspoof", "DNS Spoof", "mitm", "offensive",
@@ -1785,6 +1913,61 @@ private val COMMON_PASSWORDS = listOf(
 )
 
 // ---- parsing / addressing helpers -----------------------------------------
+
+// ---- vulnerability-assessment data ---------------------------------------
+
+/** Common + commonly-risky ports the native vuln scan sweeps for "common". */
+private val VULN_PORTS = listOf(
+    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 389, 443, 445, 465, 587,
+    631, 636, 993, 995, 1433, 1521, 2049, 2375, 3306, 3389, 5432, 5900, 5901,
+    6379, 8000, 8080, 8443, 9200, 11211, 27017, 27018,
+)
+
+private val TLS_PORTS = setOf(443, 8443, 993, 995, 465, 990, 636, 989, 992)
+private val HTTP_PORTS = setOf(80, 8080, 8000, 631)
+
+/** Exposed-service findings keyed by port: (severity, message). */
+private val RISKY_SERVICES: Map<Int, Pair<String, String>> = mapOf(
+    23 to ("high" to "Telnet exposed (credentials sent in cleartext)"),
+    21 to ("medium" to "FTP exposed (often cleartext; check for anonymous access)"),
+    445 to ("high" to "SMB exposed (common lateral-movement and ransomware target)"),
+    139 to ("medium" to "NetBIOS session service exposed"),
+    135 to ("medium" to "MSRPC endpoint mapper exposed"),
+    3389 to ("high" to "RDP exposed (brute-force and exploit target; restrict access)"),
+    5900 to ("high" to "VNC exposed (often weak or no authentication)"),
+    5901 to ("high" to "VNC exposed (often weak or no authentication)"),
+    6379 to ("high" to "Redis exposed (frequently unauthenticated)"),
+    27017 to ("high" to "MongoDB exposed (frequently unauthenticated)"),
+    27018 to ("high" to "MongoDB exposed (frequently unauthenticated)"),
+    9200 to ("high" to "Elasticsearch exposed (frequently unauthenticated)"),
+    11211 to ("high" to "Memcached exposed (no auth; DDoS amplifier)"),
+    2375 to ("high" to "Docker API exposed (unauthenticated remote root)"),
+    3306 to ("medium" to "MySQL exposed to the network"),
+    5432 to ("medium" to "PostgreSQL exposed to the network"),
+    1433 to ("medium" to "MSSQL exposed to the network"),
+    1521 to ("medium" to "Oracle DB exposed to the network"),
+    2049 to ("medium" to "NFS exposed"),
+    25 to ("low" to "SMTP exposed (check for open relay)"),
+    53 to ("low" to "DNS exposed (check recursion and zone transfer)"),
+)
+
+/** Banner version heuristics: (substring, severity, message). */
+private val BANNER_RULES: List<Triple<String, String, String>> = listOf(
+    Triple("vsftpd 2.3.4", "high", "vsftpd 2.3.4 ships a known backdoor (CVE-2011-2523)"),
+    Triple("ProFTPD 1.3.3", "high", "ProFTPD 1.3.3c had a backdoor/RCE (CVE-2010-4221)"),
+    Triple("OpenSSH_5.", "medium", "OpenSSH 5.x is outdated with known issues; update"),
+    Triple("OpenSSH_6.", "medium", "OpenSSH 6.x is outdated with known issues; update"),
+    Triple("OpenSSH_7.", "low", "OpenSSH 7.x is end-of-life; update"),
+    Triple("Apache/2.0", "medium", "Apache httpd 2.0 is end-of-life"),
+    Triple("Apache/2.2", "low", "Apache httpd 2.2 is end-of-life"),
+    Triple("Microsoft-IIS/6.0", "medium", "IIS 6.0 is end-of-life (CVE-2017-7269)"),
+    Triple("Microsoft-IIS/5", "medium", "IIS 5.x is end-of-life"),
+    Triple("nginx/1.0", "low", "nginx 1.0.x is old; update"),
+    Triple("nginx/1.1", "low", "nginx 1.1.x is old; update"),
+    Triple("nginx/1.2", "low", "nginx 1.2.x is old; update"),
+    Triple("Exim 4.8", "medium", "Exim 4.8x has known RCEs; update"),
+    Triple("PHP/5.", "low", "PHP 5.x is end-of-life"),
+)
 
 private fun parsePorts(spec: String): List<Int> {
     if (spec.equals("top", true)) return listOf(21, 22, 23, 25, 53, 80, 110, 139, 143,
