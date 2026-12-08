@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
@@ -33,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -72,6 +75,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hi3.nettools.data.ParamPreset
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.net.NetworkContext
@@ -99,6 +103,21 @@ fun ToolDetailScreen(
 
     var exportOpen by remember(tool.id) { mutableStateOf(false) }
     if (exportOpen) ExportDialog(tool, vm) { exportOpen = false }
+
+    // Inline validation: errors reveal as the user types an invalid value, and all
+    // required-but-empty errors reveal when they first tap Run.
+    var triedRun by remember(tool.id) { mutableStateOf(false) }
+    val hasErrors = tool.params.any { Validate.error(it, values[it.name] ?: "") != null }
+
+    // Saving the current field values as a named preset.
+    var saveOpen by remember(tool.id) { mutableStateOf(false) }
+    if (saveOpen) {
+        SavePresetDialog(
+            existing = vm.presetsFor(tool.id).map { it.name },
+            onCancel = { saveOpen = false },
+            onSave = { name -> vm.savePreset(tool.id, name, values.toMap()); saveOpen = false },
+        )
+    }
 
     // Offensive tools pass through a confirmation gate before the first run,
     // unless the user has already waved it off for this session.
@@ -185,15 +204,33 @@ fun ToolDetailScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
 
             tool.params.forEach { p ->
-                ParamField(p, values[p.name] ?: "", netSuggest) { values[p.name] = it }
+                val raw = values[p.name] ?: ""
+                // Show a field's error once it has a non-blank invalid value, or once
+                // the user has attempted a run (so required-empty fields light up then).
+                val err = Validate.error(p, raw).takeIf { raw.isNotBlank() || triedRun }
+                ParamField(p, raw, netSuggest, err) { values[p.name] = it }
+            }
+
+            if (tool.params.isNotEmpty()) {
+                PresetsBar(
+                    presets = vm.presetsFor(tool.id),
+                    onApply = { preset ->
+                        tool.params.forEach { values[it.name] = preset.values[it.name] ?: (it.default ?: "") }
+                    },
+                    onSave = { saveOpen = true },
+                    onDelete = { vm.deletePreset(tool.id, it.name) },
+                )
             }
 
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = {
-                        if (tool.danger == "offensive" && !vm.offensiveAckAll) gateOpen = true
-                        else vm.run(tool, values.toMap())
+                        when {
+                            hasErrors -> triedRun = true
+                            tool.danger == "offensive" && !vm.offensiveAckAll -> gateOpen = true
+                            else -> vm.run(tool, values.toMap())
+                        }
                     },
                     enabled = tool.available && !vm.running,
                 ) { Text("Run") }
@@ -203,8 +240,13 @@ fun ToolDetailScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     ) { Text("Stop") }
                 }
-                Text(vm.jobState, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (triedRun && hasErrors) {
+                    Text("Fix the highlighted fields", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text(vm.jobState, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
 
             if (resultView != null) {
@@ -280,6 +322,73 @@ private fun ExportDialog(tool: Tool, vm: NettoolsViewModel, onClose: () -> Unit)
                 ExportRow("Share as text") { share("text/plain", buildExportText(tool, vm)) }
                 ExportRow("Copy as JSON") { copy("JSON", buildExportJson(tool, vm)) }
                 ExportRow("Share as JSON") { share("application/json", buildExportJson(tool, vm)) }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PresetsBar(
+    presets: List<ParamPreset>,
+    onApply: (ParamPreset) -> Unit,
+    onSave: () -> Unit,
+    onDelete: (ParamPreset) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        presets.forEach { preset ->
+            InputChip(
+                selected = false,
+                onClick = { onApply(preset) },
+                label = { Text(preset.name, fontSize = 12.sp) },
+                trailingIcon = {
+                    Icon(Icons.Default.Close, contentDescription = "Delete ${preset.name}",
+                        modifier = Modifier.size(16.dp).clickable { onDelete(preset) })
+                },
+            )
+        }
+        AssistChip(
+            onClick = onSave,
+            label = { Text("Save preset", fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp)) },
+        )
+    }
+}
+
+@Composable
+private fun SavePresetDialog(
+    existing: List<String>,
+    onCancel: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    val clash = name.trim() in existing
+    AlertDialog(
+        onDismissRequest = onCancel,
+        confirmButton = {
+            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
+                Text(if (clash) "Replace" else "Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        title = { Text("Save preset", fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Preset name") },
+                    placeholder = { Text("e.g. Home subnet") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (clash)
+                    Text("Replaces the existing \"${name.trim()}\" preset.", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     )
@@ -375,6 +484,7 @@ private fun ParamField(
     p: Param,
     value: String,
     netSuggest: NetworkContext.Suggestions,
+    error: String?,
     onChange: (String) -> Unit,
 ) {
     when (p.type) {
@@ -393,9 +503,13 @@ private fun ParamField(
             OutlinedTextField(
                 value = value,
                 onValueChange = onChange,
+                isError = error != null,
                 label = { Text(p.label + if (p.required) " *" else "") },
                 placeholder = { if (p.placeholder.isNotBlank()) Text(p.placeholder) },
-                supportingText = { if (p.help.isNotBlank()) Text(p.help) },
+                supportingText = {
+                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+                    else if (p.help.isNotBlank()) Text(p.help)
+                },
                 singleLine = true,
                 keyboardOptions = if (p.type == "int")
                     KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,

@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "0.21.0",
+  "versionCode": 23,
+  "versionName": "0.22.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "2abc37981452cfbc552bc140b783e7761b448b84ecf0ca527108ce31d92df90a",
-  "notes": "v0.21.0: offensive tools now confirm before running, with a 'don't ask again this session' option."
+  "sha256": "eb5e61b859a4c0d4b8fec1a995a82f1ffb1736b396fb72a343f8df4592922ba0",
+  "notes": "v0.22.0: parameter presets you can save and re-apply per tool, plus inline validation that flags a bad CIDR, IP, port, or MAC before Run."
 }

@@ -54,6 +54,27 @@ class NettoolsViewModel(
     var offensiveAckAll by mutableStateOf(false); private set
     fun ackOffensiveForSession() { offensiveAckAll = true }
 
+    // ---- saved parameter presets -----------------------------------------
+    // Bumped on every change so Compose re-reads presetsFor().
+    var presetsVersion by mutableStateOf(0); private set
+
+    fun presetsFor(toolId: String): List<com.hi3.nettools.data.ParamPreset> {
+        presetsVersion  // read so callers recompose on change
+        return prefs.paramPresets.filter { it.tool == toolId }
+    }
+
+    fun savePreset(toolId: String, name: String, values: Map<String, String>) {
+        val clean = name.trim().ifBlank { return }
+        val kept = prefs.paramPresets.filterNot { it.tool == toolId && it.name == clean }
+        prefs.paramPresets = kept + com.hi3.nettools.data.ParamPreset(toolId, clean, values)
+        presetsVersion++
+    }
+
+    fun deletePreset(toolId: String, name: String) {
+        prefs.paramPresets = prefs.paramPresets.filterNot { it.tool == toolId && it.name == name }
+        presetsVersion++
+    }
+
     private var engine: Engine = buildEngine()
     private var jobHandle: Job? = null
     private var refreshJob: Job? = null

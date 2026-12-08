@@ -12,6 +12,11 @@ class Prefs(context: Context) {
         get() = SshProfile.listFromJson(sp.getString("ssh_profiles", "") ?: "")
         set(v) = sp.edit().putString("ssh_profiles", SshProfile.listToJson(v)).apply()
 
+    /** Saved per-tool parameter presets, kept on this device only. */
+    var paramPresets: List<ParamPreset>
+        get() = ParamPreset.listFromJson(sp.getString("param_presets", "") ?: "")
+        set(v) = sp.edit().putString("param_presets", ParamPreset.listToJson(v)).apply()
+
     var baseUrl: String
         get() = sp.getString("base_url", DEFAULT_URL) ?: DEFAULT_URL
         set(v) = sp.edit().putString("base_url", v.trim().trimEnd('/')).apply()
