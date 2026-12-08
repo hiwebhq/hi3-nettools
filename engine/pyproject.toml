@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hi3-nettools"
-version = "0.19.0"
+version = "0.20.0"
 description = "Hi3-Nettools — host-based network discovery and penetration toolkit"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -38,7 +39,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -69,6 +75,8 @@ import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.net.NetworkContext
 import com.hi3.nettools.ui.NettoolsViewModel
+import org.json.JSONArray
+import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +95,9 @@ fun ToolDetailScreen(
     }
     var helpOpen by remember(tool.id) { mutableStateOf(false) }
     if (helpOpen) HelpDialog(tool) { helpOpen = false }
+
+    var exportOpen by remember(tool.id) { mutableStateOf(false) }
+    if (exportOpen) ExportDialog(tool, vm) { exportOpen = false }
 
     // Opening a tool starts with a clean output; a prior tool's result never lingers.
     LaunchedEffect(tool.id) { vm.resetOutput() }
@@ -137,6 +148,14 @@ fun ToolDetailScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tool.name, fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f))
+                // Share/export the current result; only once there's output and the run has ended.
+                if (vm.console.isNotEmpty() && !vm.running) {
+                    IconButton(onClick = { exportOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Share, contentDescription = "Share result",
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                    }
+                    Spacer(Modifier.width(2.dp))
+                }
                 if (tool.doc.isNotBlank()) {
                     IconButton(onClick = { helpOpen = true }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Outlined.Info, contentDescription = "Help",
@@ -212,6 +231,87 @@ private fun HelpDialog(tool: Tool, onClose: () -> Unit) {
         },
     )
 }
+
+@Composable
+private fun ExportDialog(tool: Tool, vm: NettoolsViewModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    fun copy(label: String, body: String) {
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cb.setPrimaryClip(ClipData.newPlainText("hi3-nettools", body))
+        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+        onClose()
+    }
+    fun share(mime: String, body: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_SUBJECT, "Hi3-NetTools · ${tool.name}")
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+        context.startActivity(Intent.createChooser(send, "Share result"))
+        onClose()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+        title = { Text("Share result", fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ExportRow("Copy as text") { copy("Text", buildExportText(tool, vm)) }
+                ExportRow("Share as text") { share("text/plain", buildExportText(tool, vm)) }
+                ExportRow("Copy as JSON") { copy("JSON", buildExportJson(tool, vm)) }
+                ExportRow("Share as JSON") { share("application/json", buildExportJson(tool, vm)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ExportRow(label: String, onClick: () -> Unit) {
+    Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 12.dp))
+}
+
+private fun exportHeader(tool: Tool, vm: NettoolsViewModel): String = buildString {
+    append("Hi3-NetTools · ${tool.name}\n")
+    append("engine: ${vm.modeLabel()}")
+    if (vm.version.isNotBlank()) append(" · ${vm.version}")
+    append("\napp: ${vm.installedVersion}\n")
+    append("time: ${nowStamp()}\n")
+}
+
+private fun buildExportText(tool: Tool, vm: NettoolsViewModel): String = buildString {
+    append(exportHeader(tool, vm))
+    append("\n")
+    vm.console.forEach { ev ->
+        val prefix = when (ev.type) {
+            "error" -> "! "; "status" -> "· "; "result" -> "= "; else -> ""
+        }
+        append(prefix + ev.text + "\n")
+    }
+}
+
+private fun buildExportJson(tool: Tool, vm: NettoolsViewModel): String {
+    val root = JSONObject()
+    root.put("tool", tool.id)
+    root.put("name", tool.name)
+    root.put("engine", vm.modeLabel())
+    root.put("app_version", vm.installedVersion)
+    root.put("engine_version", vm.version)
+    root.put("timestamp", nowStamp())
+    val out = JSONArray()
+    vm.console.forEach { ev ->
+        val o = JSONObject().put("type", ev.type).put("text", ev.text)
+        if (ev.data != null) o.put("data", ev.data)
+        out.put(o)
+    }
+    root.put("output", out)
+    return root.toString(2)
+}
+
+private fun nowStamp(): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        .format(java.util.Date())
 
 @Composable
 private fun ParamField(

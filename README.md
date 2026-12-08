@@ -308,10 +308,13 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.19
+## Status: v0.20
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
+- ✅ Share a result: once a tool finishes, a share action on its screen copies or
+  sends the output as text or JSON (the structured view and data included) through
+  the Android share sheet
 - ✅ Structured results: tools emit a self-describing view (stat tiles, tables, cards,
   and a latency sparkline) rendered the same in the app, with table rows carrying the
   tap-an-IP handoff and optional per-row color; the raw stream stays in a console that
