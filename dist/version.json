@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "0.27.0",
+  "versionCode": 30,
+  "versionName": "0.28.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "1f3fd8d37f288c122520cad6db23873a3d52caadb807772d13439f71e91cedbc",
-  "notes": "Native Metasploit RPC + AI master switch"
+  "sha256": "1d8f7231d49370287867ea375b51fe1a5521dcb85e5678e8d54237b4dcc9ec55",
+  "notes": "On-device DNS capture (VpnService)"
 }
