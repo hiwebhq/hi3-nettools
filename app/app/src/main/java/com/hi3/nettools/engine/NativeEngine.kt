@@ -67,6 +67,7 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
+        add(asnLookup()); add(ripeLookingGlass())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess()); add(vulnScan())
@@ -1474,6 +1475,175 @@ class NativeEngine(private val context: Context) {
                 title = "Valid credentials"))
     }
 
+    private fun asnLookup() = NativeTool(
+        spec = tool("asn", "ASN / BGP Lookup", "discovery", "safe",
+            "Map an IP or domain to its ASN, AS name, prefix, country, and registry.",
+            doc = "Looks up the autonomous system behind an address using Team Cymru's public " +
+                "IP-to-ASN DNS service: the origin ASN, the covering BGP prefix, the country, " +
+                "the registry, and the AS name. Give an IP, a domain (resolved first), or an " +
+                "AS number like AS15169 (for just the AS name). Needs internet, no key, no root.",
+            params = listOf(
+                p("target", required = true, help = "IP, domain, or AS number.", ph = "8.8.8.8"),
+                p("resolver", help = "DNS resolver to query (default: 8.8.8.8).", ph = "8.8.8.8"),
+            )),
+    ) { pr ->
+        val target = pr["target"].orEmpty().trim()
+        if (target.isBlank()) { err("target is required"); return@NativeTool }
+        val resolver = pr["resolver"]?.ifBlank { null } ?: "8.8.8.8"
+
+        val asOnly = Regex("^(?i)AS?(\\d+)$").find(target)?.groupValues?.get(1)?.toIntOrNull()
+        if (asOnly != null) {
+            line("; AS$asOnly via Team Cymru")
+            val name = cymruAsName(resolver, asOnly)
+            line("AS$asOnly  ${name.ifBlank { "(no name)" }}")
+            resultView("AS$asOnly ${name.take(40)}",
+                vStats(vStat("ASN", "AS$asOnly")),
+                vCard("AS$asOnly", listOf(vField("AS name", name.ifBlank { "?" }))))
+            return@NativeTool
+        }
+
+        val ip = if (isIpv4(target)) target else {
+            val a = runCatching { InetAddress.getByName(target).hostAddress }.getOrNull()
+            if (a.isNullOrBlank()) { err("cannot resolve $target"); return@NativeTool }
+            line("; $target -> $a"); a
+        }
+        if (!isIpv4(ip)) { err("ASN lookup needs an IPv4 address (got $ip)"); return@NativeTool }
+        line("; origin lookup for $ip via Team Cymru")
+        val rev = ip.split(".").reversed().joinToString(".")
+        val txt = runCatching { DnsClient.query(resolver, "$rev.origin.asn.cymru.com", "TXT") }
+            .getOrElse { err("${it.javaClass.simpleName}: ${it.message}"); return@NativeTool }
+        if (txt.isEmpty()) { line("; no ASN data for $ip"); result("no data"); return@NativeTool }
+        // "15169 | 8.8.8.0/24 | US | arin | 2000-03-30"
+        val f = txt.first().trim().trim('"').split("|").map { it.trim() }
+        val origin = f.getOrElse(0) { "" }
+        val prefix = f.getOrElse(1) { "" }
+        val cc = f.getOrElse(2) { "" }
+        val reg = f.getOrElse(3) { "" }
+        val alloc = f.getOrElse(4) { "" }
+        val firstAsn = origin.split(" ", ",").firstOrNull()?.toIntOrNull()
+        val asName = firstAsn?.let { cymruAsName(resolver, it) } ?: ""
+        line("ASN     : $origin  $asName")
+        line("prefix  : $prefix")
+        line("country : $cc   registry: $reg   allocated: $alloc")
+        resultView("AS$origin ${asName.take(40)}",
+            vStats(vStat("ASN", "AS$origin"), vStat("Country", cc.ifBlank { "?" })),
+            vCard(ip, listOf(
+                vField("ASN", "AS$origin"),
+                vField("AS name", asName.ifBlank { "?" }),
+                vField("BGP prefix", prefix.ifBlank { "?" }),
+                vField("Country", cc.ifBlank { "?" }),
+                vField("Registry", reg.ifBlank { "?" }),
+                vField("Allocated", alloc.ifBlank { "?" }),
+            )))
+    }
+
+    /** Team Cymru AS-number to AS name: "15169 | US | arin | | GOOGLE, US" -> "GOOGLE, US". */
+    private fun cymruAsName(resolver: String, asn: Int): String {
+        val txt = runCatching { DnsClient.query(resolver, "AS$asn.asn.cymru.com", "TXT") }
+            .getOrNull().orEmpty()
+        if (txt.isEmpty()) return ""
+        return txt.first().trim().trim('"').split("|").map { it.trim() }.getOrElse(4) { "" }
+    }
+
+    private fun ripeLookingGlass() = NativeTool(
+        spec = tool("ripe", "RIPE Looking Glass", "discovery", "safe",
+            "BGP routing for an IP, prefix, or ASN from RIPE's RIS route collectors.",
+            doc = "Queries RIPEstat (RIPE NCC's public data API) for the BGP routing the RIS " +
+                "route collectors see: the covering prefix and its holder, the origin AS, how " +
+                "widely it is announced, and a sample of collectors with the AS paths they " +
+                "observe. Give an IP, a prefix like 8.8.8.0/24, or an AS number. Needs " +
+                "internet, no key, no root.",
+            params = listOf(
+                p("resource", required = true, help = "IP, prefix, or AS number.", ph = "8.8.8.8"),
+                p("peers", "int", default = "10", help = "Max route-collector peers to list."),
+            )),
+    ) { pr ->
+        val resource = pr["resource"].orEmpty().trim()
+        if (resource.isBlank()) { err("resource is required"); return@NativeTool }
+        val maxPeers = (pr["peers"]?.toIntOrNull() ?: 10).coerceIn(1, 50)
+        val isAsn = Regex("^(?i)AS?\\d+$").matches(resource)
+        line("; RIPEstat $resource")
+
+        if (isAsn) {
+            val asn = resource.replace(Regex("(?i)AS"), "")
+            val ov = ripeStat("as-overview", "AS$asn")?.optJSONObject("data")
+                ?: run { err("RIPEstat request failed"); return@NativeTool }
+            val holder = ov.optString("holder")
+            val announced = ov.optBoolean("announced")
+            val rs = ripeStat("routing-status", "AS$asn")?.optJSONObject("data")
+            val v4 = rs?.optJSONObject("announced_space")?.optJSONObject("v4")?.optInt("prefixes") ?: 0
+            val v6 = rs?.optJSONObject("announced_space")?.optJSONObject("v6")?.optInt("prefixes") ?: 0
+            val neighbours = rs?.optInt("observed_neighbours") ?: 0
+            line("AS$asn  $holder   announced=$announced")
+            line("announced prefixes: v4=$v4  v6=$v6   observed neighbours: $neighbours")
+            resultView("AS$asn ${holder.take(40)}",
+                vStats(
+                    vStat("ASN", "AS$asn"),
+                    vStat("Announced", if (announced) "yes" else "no", if (announced) "good" else "warn"),
+                    vStat("v4 prefixes", v4),
+                    vStat("Neighbours", neighbours),
+                ),
+                vCard("AS$asn", listOf(
+                    vField("Holder", holder.ifBlank { "?" }),
+                    vField("IPv4 prefixes", v4),
+                    vField("IPv6 prefixes", v6),
+                    vField("Observed neighbours", neighbours),
+                )))
+            return@NativeTool
+        }
+
+        val po = ripeStat("prefix-overview", resource)?.optJSONObject("data")
+            ?: run { err("RIPEstat request failed"); return@NativeTool }
+        val prefix = po.optString("resource").ifBlank { resource }
+        val announced = po.optBoolean("announced")
+        val asns = po.optJSONArray("asns")
+        val originList = buildList {
+            if (asns != null) for (i in 0 until asns.length()) {
+                val o = asns.optJSONObject(i) ?: continue
+                add("AS${o.optInt("asn")} ${o.optString("holder")}".trim())
+            }
+        }
+        line("prefix  : $prefix   announced=$announced")
+        line("origin  : ${originList.joinToString("; ").ifBlank { "unknown" }}")
+
+        // looking-glass: collectors and the AS paths they see.
+        val lg = ripeStat("looking-glass", prefix)?.optJSONObject("data")
+        val rrcs = lg?.optJSONArray("rrcs")
+        val rows = mutableListOf<List<String>>()
+        if (rrcs != null) {
+            outer@ for (i in 0 until rrcs.length()) {
+                val rrc = rrcs.optJSONObject(i) ?: continue
+                val name = rrc.optString("rrc")
+                val loc = rrc.optString("location")
+                val peers = rrc.optJSONArray("peers") ?: continue
+                for (j in 0 until peers.length()) {
+                    val peer = peers.optJSONObject(j) ?: continue
+                    val path = peer.optString("as_path")
+                    rows.add(listOf(name, loc.take(22), path))
+                    if (rows.size >= maxPeers) break@outer
+                }
+            }
+        }
+        rows.forEach { line("${it[0]}\t${it[1]}\t${it[2]}") }
+
+        val blocks = mutableListOf(
+            vStats(
+                vStat("Prefix", prefix),
+                vStat("Announced", if (announced) "yes" else "no", if (announced) "good" else "warn"),
+                vStat("Origin AS", originList.firstOrNull()?.substringBefore(" ") ?: "?"),
+                vStat("RIS peers", rows.size),
+            ),
+            vCard(prefix, listOf(
+                vField("Announced", if (announced) "yes" else "no"),
+                vField("Origin", originList.joinToString(", ").ifBlank { "?" }),
+            )),
+        )
+        if (rows.isNotEmpty())
+            blocks.add(vTable(listOf("Collector", "Location", "AS path"), rows,
+                title = "AS paths seen by RIS"))
+        resultView("$prefix, ${rows.size} peers", *blocks.toTypedArray())
+    }
+
     private fun vulnScan() = NativeTool(
         spec = tool("vulnscan", "Vulnerability Scan", "mapping", "active",
             "Assess a host for exposed services, weak TLS, and risky config (native, no root).",
@@ -1723,7 +1893,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.29.0-native"
+        const val VERSION = "0.30.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2189,6 +2359,21 @@ private fun tcpLatency(host: String, port: Int, timeoutMs: Int): Double? = runCa
 private fun publicInfo(): org.json.JSONObject? = runCatching {
     val c = (URL("https://ipinfo.io/json").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"; connectTimeout = 10000; readTimeout = 10000
+        setRequestProperty("User-Agent", NET_UA)
+    }
+    c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }
+}.getOrNull()
+
+private fun isIpv4(s: String): Boolean =
+    Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(s) &&
+        s.split(".").all { (it.toIntOrNull() ?: 999) in 0..255 }
+
+/** One RIPEstat data call, e.g. prefix-overview / looking-glass / as-overview. */
+private fun ripeStat(call: String, resource: String): org.json.JSONObject? = runCatching {
+    val url = "https://stat.ripe.net/data/$call/data.json?resource=" +
+        java.net.URLEncoder.encode(resource, "UTF-8") + "&sourceapp=hi3-nettools"
+    val c = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"; connectTimeout = 15000; readTimeout = 25000
         setRequestProperty("User-Agent", NET_UA)
     }
     c.inputStream.bufferedReader().use { org.json.JSONObject(it.readText()) }

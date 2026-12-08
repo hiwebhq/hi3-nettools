@@ -206,6 +206,7 @@ standalone, without root:
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
 > banners) · `vulnscan` (native assessment) · `inventory`* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
+> `asn` (ASN/BGP)† · `ripe` (RIS looking glass)† ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
 > `msf` (Metasploit RPC)‡ · `capture` (DNS, via a local VpnService) ·
 > `ssh` (interactive terminal)
@@ -312,6 +313,16 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.30
+
+- ✅ ASN / BGP lookup (`asn`): maps an IP or domain to its origin ASN, AS name, covering
+  BGP prefix, country, and registry via Team Cymru's public IP-to-ASN DNS service. Native,
+  no key, no root. Verified on an emulator against 8.8.8.8 (AS15169, GOOGLE, 8.8.8.0/24, arin)
+- ✅ RIPE looking glass (`ripe`): BGP routing from RIPE's RIS route collectors via the
+  RIPEstat API: the covering prefix and holder, origin AS, whether it is announced, and a
+  table of collectors with the AS paths they see. Verified against 8.8.8.8 (8.8.8.0/24,
+  announced, AS15169, real AS paths)
+
 ## Status: v0.29
 
 - ✅ Native vulnerability assessment: `vulnscan` now runs on-device with no nmap and no
@@ -374,7 +385,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (25 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (27 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

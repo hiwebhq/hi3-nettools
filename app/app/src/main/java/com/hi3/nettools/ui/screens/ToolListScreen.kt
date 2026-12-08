@@ -38,11 +38,13 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Https
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Route
@@ -144,6 +146,8 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "creds" -> Icons.Filled.Password
     "msf" -> Icons.Filled.Whatshot
     "bruteforce" -> Icons.Filled.VpnKey
+    "asn" -> Icons.Filled.Public
+    "ripe" -> Icons.Filled.Hub
     "settings", "version", "update" -> Icons.Filled.Settings
     else -> Icons.Filled.Terminal
 }
