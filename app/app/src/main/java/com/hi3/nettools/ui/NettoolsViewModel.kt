@@ -41,6 +41,7 @@ class NettoolsViewModel(
     var standalone by mutableStateOf(prefs.standalone); private set
     var assessApiKey by mutableStateOf(prefs.anthropicApiKey); private set
     var assessModel by mutableStateOf(prefs.assessModel); private set
+    var aiEnabled by mutableStateOf(prefs.aiEnabled); private set
     var load by mutableStateOf<Load>(Load.Loading); private set
     var version by mutableStateOf(""); private set
     var tools by mutableStateOf<List<Tool>>(emptyList()); private set
@@ -199,6 +200,7 @@ class NettoolsViewModel(
 
     fun updateAssessKey(key: String) { assessApiKey = key.trim(); prefs.anthropicApiKey = assessApiKey }
     fun chooseAssessModel(model: String) { assessModel = model; prefs.assessModel = model }
+    fun switchAi(on: Boolean) { aiEnabled = on; prefs.aiEnabled = on; if (!on) { aiCommandStatus = ""; explainText = null } }
 
     fun switchStandalone(on: Boolean) {
         if (on == standalone) return
@@ -237,7 +239,8 @@ class NettoolsViewModel(
         }
     }
 
-    fun toolsByCategory(): Map<String, List<Tool>> = tools.groupBy { it.category }
+    fun toolsByCategory(): Map<String, List<Tool>> =
+        tools.filter { aiEnabled || it.id != "assess" }.groupBy { it.category }
 
     fun run(tool: Tool, params: Map<String, String>) {
         if (running) return

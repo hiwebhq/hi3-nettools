@@ -41,6 +41,11 @@ class Prefs(context: Context) {
         get() = sp.getString("assess_model", DEFAULT_ASSESS_MODEL) ?: DEFAULT_ASSESS_MODEL
         set(v) = sp.edit().putString("assess_model", v).apply()
 
+    /** Master switch for the AI features (Ask bar, Explain, AI Assess). On by default. */
+    var aiEnabled: Boolean
+        get() = sp.getBoolean("ai_enabled", true)
+        set(v) = sp.edit().putBoolean("ai_enabled", v).apply()
+
     companion object {
         // Engine running in Termux on this device listens here by default.
         const val DEFAULT_URL = "http://127.0.0.1:8787"

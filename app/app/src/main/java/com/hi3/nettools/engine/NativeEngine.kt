@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.wifi.WifiManager
 import com.hi3.nettools.data.Prefs
+import com.hi3.nettools.net.MsfRpc
+import com.hi3.nettools.net.tcpReachable
 import com.jcraft.jsch.JSch
 import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.StreamEvent
@@ -68,7 +70,7 @@ class NativeEngine(private val context: Context) {
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess())
-        add(forgeLite()); add(bruteNative())
+        add(forgeLite()); add(bruteNative()); add(msfNative())
     }.associateBy { it.spec.id }
 
     /** Full catalog: native tools (available) + the on-device SSH terminal +
@@ -1472,8 +1474,113 @@ class NativeEngine(private val context: Context) {
                 title = "Valid credentials"))
     }
 
+    private fun msfNative() = NativeTool(
+        spec = tool("msf", "Metasploit RPC", "exploit", "offensive",
+            "Search Metasploit modules and launch exploits via msfrpcd.",
+            doc = "Talks to a running Metasploit RPC daemon (msfrpcd) over its MessagePack " +
+                "API, natively on the device, no Python. action=search lists modules matching " +
+                "a query; action=exploit runs a module against a target (sets RHOSTS, optional " +
+                "RPORT/PAYLOAD) and reports the job; action=sessions lists open sessions. Start " +
+                "the daemon first, reachable from the phone: msfrpcd -P <password> -S -a 0.0.0.0, " +
+                "and set host/port/password here. This is a real exploitation path. Authorized " +
+                "targets only.",
+            params = listOf(
+                p("action", "choice", default = "search",
+                    choices = listOf("search", "exploit", "sessions"), help = "What to do."),
+                p("query", help = "search: text or CVE to match.", ph = "eternalblue"),
+                p("module", help = "exploit: full module path.",
+                    ph = "exploit/windows/smb/ms17_010_eternalblue"),
+                p("target", help = "exploit: RHOSTS."),
+                p("rport", "int", default = "0", help = "exploit: RPORT (optional)."),
+                p("payload", help = "exploit: payload (optional)."),
+                p("host", default = "127.0.0.1", help = "msfrpcd host."),
+                p("port", "int", default = "55553", help = "msfrpcd port."),
+                p("ssl", "bool", default = "true", help = "msfrpcd uses SSL (-S)."),
+                p("username", default = "msf", help = "msfrpcd username."),
+                p("password", help = "msfrpcd password."),
+            )),
+    ) { pr ->
+        val host = pr["host"]?.ifBlank { "127.0.0.1" } ?: "127.0.0.1"
+        val port = pr["port"]?.toIntOrNull() ?: 55553
+        val ssl = pr["ssl"] != "false"
+        val username = pr["username"]?.ifBlank { "msf" } ?: "msf"
+        val password = pr["password"].orEmpty()
+        if (password.isBlank()) { err("no RPC password: set the password parameter"); return@NativeTool }
+        line("; connecting to msfrpcd $host:$port (ssl=$ssl)")
+        if (!tcpReachable(host, port)) {
+            err("cannot reach msfrpcd at $host:$port (is it running, and bound to 0.0.0.0?)")
+            return@NativeTool
+        }
+        val rpc = MsfRpc(host, port, ssl)
+        runCatching { rpc.login(username, password) }.getOrElse {
+            err("login failed: ${it.message}"); return@NativeTool
+        }
+        line("; authenticated")
+        when (pr["action"]?.ifBlank { "search" } ?: "search") {
+            "search" -> {
+                val query = pr["query"].orEmpty()
+                if (query.isBlank()) { err("search needs a query"); return@NativeTool }
+                val reply = rpc.call("module.search", query)
+                val list = (reply as? List<*>)
+                    ?: ((reply as? Map<*, *>)?.get("modules") as? List<*>) ?: emptyList<Any?>()
+                val rows = ArrayList<List<String>>()
+                list.take(50).forEach { item ->
+                    val m = item as? Map<*, *> ?: return@forEach
+                    val name = MsfRpc.str(m["fullname"]) ?: MsfRpc.str(m["name"]) ?: "?"
+                    val rank = MsfRpc.str(m["rank"]) ?: ""
+                    line("${rank.padEnd(10)} $name")
+                    rows.add(listOf(rank, name))
+                }
+                resultView("${list.size} module(s) (showing ${rows.size})",
+                    vStats(vStat("Matches", list.size)),
+                    vTable(listOf("Rank", "Module"), rows, title = "Modules matching \"$query\""))
+            }
+            "sessions" -> {
+                val reply = rpc.call("session.list")
+                val m = reply as? Map<*, *> ?: emptyMap<Any?, Any?>()
+                if (m.isEmpty()) line("; no open sessions")
+                val rows = ArrayList<List<String>>()
+                m.forEach { (sid, info) ->
+                    val i = info as? Map<*, *> ?: return@forEach
+                    val type = MsfRpc.str(i["type"]) ?: ""
+                    val peer = MsfRpc.str(i["tunnel_peer"]) ?: ""
+                    val desc = MsfRpc.str(i["info"]) ?: ""
+                    line("[${MsfRpc.str(sid)}] $type $peer $desc")
+                    rows.add(listOf(MsfRpc.str(sid) ?: "?", type, peer, desc))
+                }
+                resultView("${m.size} session(s)",
+                    vStats(vStat("Sessions", m.size)),
+                    vTable(listOf("ID", "Type", "Peer", "Info"), rows, title = "Open sessions"))
+            }
+            else -> {
+                val module = pr["module"].orEmpty()
+                val target = pr["target"].orEmpty()
+                if (module.isBlank() || target.isBlank()) {
+                    err("exploit needs both module and target"); return@NativeTool
+                }
+                val short = if ("/" in module) module.substringAfter("/") else module
+                val options = LinkedHashMap<String, Any?>()
+                options["RHOSTS"] = target
+                pr["rport"]?.toIntOrNull()?.takeIf { it > 0 }?.let { options["RPORT"] = it }
+                pr["payload"]?.takeIf { it.isNotBlank() }?.let { options["PAYLOAD"] = it }
+                line("; exploit $module -> $target")
+                val reply = rpc.call("module.execute", "exploit", short, options)
+                val m = reply as? Map<*, *> ?: emptyMap<Any?, Any?>()
+                val job = m["job_id"]?.toString() ?: "?"
+                val uuid = MsfRpc.str(m["uuid"]) ?: "?"
+                line("; launched: job_id=$job uuid=$uuid")
+                resultView("launched (job $job)",
+                    vStats(vStat("Job", job)),
+                    vCard("Launched", listOf(
+                        vField("Module", module), vField("Target", target),
+                        vField("Job ID", job), vField("UUID", uuid),
+                        vField("Next", "check action=sessions for a shell"))))
+            }
+        }
+    }
+
     companion object {
-        const val VERSION = "0.26.0-native"
+        const val VERSION = "0.27.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1504,8 +1611,6 @@ class NativeEngine(private val context: Context) {
                 "Forged DNS answers. Needs raw sockets/root (network engine)."),
             engineOnly("creds", "Credential Sniffer", "mitm", "offensive",
                 "Live traffic dissection. Needs sniffing/root (network engine)."),
-            engineOnly("msf", "Metasploit RPC", "exploit", "offensive",
-                "Metasploit exploits. Needs msfrpcd (network engine)."),
         )
     }
 }

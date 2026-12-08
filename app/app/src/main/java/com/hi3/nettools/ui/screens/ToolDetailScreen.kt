@@ -190,7 +190,7 @@ fun ToolDetailScreen(
                     modifier = Modifier.weight(1f))
                 // Explain + share the current result; only once there's output and the run ended.
                 if (vm.console.isNotEmpty() && !vm.running) {
-                    IconButton(
+                    if (vm.aiEnabled) IconButton(
                         onClick = { vm.explainFindings(tool.name) },
                         enabled = !vm.explainBusy,
                         modifier = Modifier.size(32.dp),

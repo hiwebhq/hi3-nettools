@@ -207,14 +207,15 @@ standalone, without root:
 > banners) · `inventory`\* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
-> `ssh` (interactive terminal)
+> `msf` (Metasploit RPC)‡ · `ssh` (interactive terminal)
 
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
 MAC/vendor depends on `/proc/net/arp` access; `wifi` needs location permission
 and `services` depends on the network passing multicast.
-`‡` `forge` is a connect-based probe, not raw packet injection, and `bruteforce`
-covers SSH, FTP, and HTTP Basic natively; raw TCP flags/ICMP, and RDP/SMB/VNC
-brute, need the network engine. Both are offensive: authorized targets only.
+`‡` `forge` is a connect-based probe, not raw packet injection; `bruteforce`
+covers SSH, FTP, and HTTP Basic natively; `msf` drives a reachable `msfrpcd` over
+a hand-rolled MessagePack-RPC client. Raw TCP flags/ICMP, and RDP/SMB/VNC brute,
+still need the network engine. All three are offensive: authorized targets only.
 `†` `outages` runs natively but reads live data online, so it needs internet
 (the outage data lives online); it is not for a disconnected network.
 
@@ -312,8 +313,14 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.26
+## Status: v0.27
 
+- ✅ Native Metasploit RPC: a hand-rolled MessagePack-RPC client talks to a reachable
+  `msfrpcd` on-device (search modules, launch exploits, list sessions). The MessagePack
+  codec is verified both ways against Python's `msgpack`; the live daemon handshake needs
+  a reachable `msfrpcd` to confirm
+- ✅ AI master switch: Settings turns all AI features (Ask bar, Explain, AI Assess) on or
+  off together; off hides them
 - ✅ AI command bar: an "Ask NetTools" box on the home screen turns a plain-English
   request ("scan my subnet for web servers") into the right tool, opened with its
   parameters prefilled. Uses the Anthropic key from Settings; works in either mode
@@ -353,7 +360,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (22 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (23 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

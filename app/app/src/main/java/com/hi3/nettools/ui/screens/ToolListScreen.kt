@@ -179,7 +179,7 @@ private fun ToolGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = fullSpan) { EngineBar(vm) }
-        item(span = fullSpan) { AskBar(vm, onOpenWith) }
+        if (vm.aiEnabled) item(span = fullSpan) { AskBar(vm, onOpenWith) }
         CATEGORY_ORDER.forEach { (key, label) ->
             val tools = byCat[key].orEmpty()
             if (tools.isNotEmpty()) {

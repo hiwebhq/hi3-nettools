@@ -93,33 +93,45 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
             }
         }
 
-        // --- AI assessment (the `assess` tool) ---
-        SectionHeader("AI assessment", "AI assessment",
-            "The AI Assess tool sends a scan's findings to Claude for a plain-English risk " +
-                "summary. The key is stored only on this device and sent only to " +
-                "api.anthropic.com. Faster, cheaper models are to the left; Haiku handles " +
-                "scan summaries well.")
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            label = { Text("Anthropic API key") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.updateAssessKey(apiKey) }) { Text("Save key") }
-            listOf(
-                "Haiku" to "claude-haiku-5-5",
-                "Sonnet" to "claude-sonnet-5-5",
-                "Opus" to "claude-opus-5-5",
-            ).forEach { (label, model) ->
-                FilterChip(
-                    selected = vm.assessModel == model,
-                    onClick = { vm.chooseAssessModel(model) },
-                    label = { Text(label) },
-                )
+        // --- AI features (master switch + the assess key/model) ---
+        SectionHeader("AI features", "AI features",
+            "The AI features (the Ask NetTools command bar, the Explain action on results, " +
+                "and the AI Assess tool) send text to Claude. Turn them all off here to hide " +
+                "them. When on, each call goes only to api.anthropic.com with the key below, " +
+                "which is stored only on this device. Faster, cheaper models are to the left; " +
+                "Haiku handles scan summaries well.")
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (vm.aiEnabled) "AI features on" else "AI features off",
+                    Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                Switch(checked = vm.aiEnabled, onCheckedChange = { vm.switchAi(it) })
+            }
+        }
+        if (vm.aiEnabled) {
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = { Text("Anthropic API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.updateAssessKey(apiKey) }) { Text("Save key") }
+                listOf(
+                    "Haiku" to "claude-haiku-5-5",
+                    "Sonnet" to "claude-sonnet-5-5",
+                    "Opus" to "claude-opus-5-5",
+                ).forEach { (label, model) ->
+                    FilterChip(
+                        selected = vm.assessModel == model,
+                        onClick = { vm.chooseAssessModel(model) },
+                        label = { Text(label) },
+                    )
+                }
             }
         }
 
