@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "0.14.0",
+  "versionCode": 16,
+  "versionName": "0.15.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "1970b561a04f9764d032efbe2c7a67b7687d089ce2c8640923b3befbfafe36d0",
-  "notes": "v0.14.0: Wi-Fi scan now works — it triggers a real scan (needs Location on) and lists nearby access points as cards with signal bars, channel and band (2.4/5/6 GHz), security, and BSSID, strongest first, with a Rescan button."
+  "sha256": "58a5fe18de960e5ae224bb9b2b1b49940715e6d04079f427305e69a235f412b7",
+  "notes": "v0.15.0: Cross-tool handoff. Tap any IP in a scan or discovery result to open it in another tool (Ping, Port scan, Fingerprint, TLS, HTTP, Traceroute, Reverse DNS, Vuln scan, Assess, SSH) with the address prefilled. Works from every tool's output."
 }

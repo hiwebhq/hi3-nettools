@@ -47,8 +47,8 @@ import com.hi3.nettools.ui.screens.WifiScreen
 
 private sealed interface Screen {
     data object Home : Screen
-    data class Detail(val tool: Tool) : Screen
-    data object Terminal : Screen
+    data class Detail(val tool: Tool, val prefill: Map<String, String> = emptyMap()) : Screen
+    data class Terminal(val host: String? = null) : Screen
     data class Speed(val tool: Tool) : Screen
     data object Wifi : Screen
     data object Settings : Screen
@@ -63,6 +63,17 @@ fun NettoolsApp(vm: NettoolsViewModel) {
     // exiting the app (mirrors the toolbar back arrow). On Home it stays disabled
     // so Back falls through and leaves the app as usual.
     BackHandler(enabled = screen !is Screen.Home) { screen = Screen.Home }
+
+    // Cross-tool handoff: open another tool with a value (usually an IP) prefilled.
+    val openWith: (String, Map<String, String>) -> Unit = openWith@{ toolId, prefill ->
+        val t = vm.tools.find { it.id == toolId } ?: return@openWith
+        screen = when {
+            t.category == "shell" -> Screen.Terminal(prefill["host"])
+            t.id == "speedtest" -> Screen.Speed(t)
+            t.id == "wifi" -> Screen.Wifi
+            else -> Screen.Detail(t, prefill)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -99,14 +110,14 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                     // A few tools get a purpose-built screen instead of the standard
                     // param-form/console view: SSH is interactive, speed test shows gauges.
                     screen = when {
-                        tool.category == "shell" -> Screen.Terminal
+                        tool.category == "shell" -> Screen.Terminal()
                         tool.id == "speedtest" -> Screen.Speed(tool)
                         tool.id == "wifi" -> Screen.Wifi
                         else -> Screen.Detail(tool)
                     }
                 })
-                is Screen.Detail -> ToolDetailScreen(vm, s.tool)
-                is Screen.Terminal -> TerminalScreen()
+                is Screen.Detail -> ToolDetailScreen(vm, s.tool, s.prefill, openWith)
+                is Screen.Terminal -> TerminalScreen(s.host)
                 is Screen.Speed -> SpeedTestScreen(vm, s.tool)
                 is Screen.Wifi -> WifiScreen()
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })

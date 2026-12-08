@@ -1,5 +1,6 @@
 package com.hi3.nettools.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,12 +24,16 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,9 +46,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
@@ -53,15 +66,34 @@ import com.hi3.nettools.model.Tool
 import com.hi3.nettools.net.NetworkContext
 import com.hi3.nettools.ui.NettoolsViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
-    // Per-tool parameter values, seeded with defaults.
-    val values = remember(tool.id) {
+fun ToolDetailScreen(
+    vm: NettoolsViewModel,
+    tool: Tool,
+    prefill: Map<String, String> = emptyMap(),
+    onOpen: (String, Map<String, String>) -> Unit = { _, _ -> },
+) {
+    // Per-tool parameter values, seeded with defaults then any handoff prefill.
+    val values = remember(tool.id, prefill) {
         mutableStateMapOf<String, String>().apply {
             tool.params.forEach { put(it.name, it.default ?: "") }
+            prefill.forEach { (k, v) -> if (containsKey(k)) put(k, v) }
         }
     }
     var helpOpen by remember(tool.id) { mutableStateOf(false) }
+
+    // "Open in …" handoff: tapping an IP in the output opens this sheet.
+    var handoffIp by remember { mutableStateOf<String?>(null) }
+    handoffIp?.let { ip ->
+        val sheetState = rememberModalBottomSheetState()
+        ModalBottomSheet(onDismissRequest = { handoffIp = null }, sheetState = sheetState) {
+            HandoffSheet(ip, vm.tools.map { it.id }.toSet()) { toolId, pf ->
+                handoffIp = null
+                onOpen(toolId, pf)
+            }
+        }
+    }
 
     // The device's current network, for one-tap fills on CIDR/host fields.
     val context = LocalContext.current
@@ -125,7 +157,7 @@ fun ToolDetailScreen(vm: NettoolsViewModel, tool: Tool) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Console(vm)
+        Console(vm) { handoffIp = it }
     }
 }
 
@@ -227,14 +259,21 @@ private fun RiskBadge(danger: String) {
 }
 
 @Composable
-private fun Console(vm: NettoolsViewModel) {
+private fun Console(vm: NettoolsViewModel, onIp: (String) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(vm.console.size) { scroll.animateScrollTo(scroll.maxValue) }
+    val linkColor = MaterialTheme.colorScheme.primary
+    val anyIp = remember(vm.console.size) { vm.console.any { IP_RE.containsMatchIn(it.text) } }
     SelectionContainer {
     Column(
         Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp).height(260.dp)
             .padding(12.dp).verticalScroll(scroll),
     ) {
+        if (anyIp) {
+            Text("tap an IP to open it in another tool",
+                color = MaterialTheme.colorScheme.outline, fontSize = 10.sp,
+                modifier = Modifier.padding(bottom = 4.dp))
+        }
         vm.console.forEach { ev ->
             val color = when (ev.type) {
                 "error" -> MaterialTheme.colorScheme.error
@@ -246,9 +285,67 @@ private fun Console(vm: NettoolsViewModel) {
                 "error" -> "! "; "status" -> "· "; "result" -> "= "; else -> ""
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Text(prefix + ev.text, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text(linkifyIps(prefix + ev.text, linkColor, onIp),
+                    color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
         }
     }
+    }
+}
+
+private val IP_RE = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+
+private fun validIp(s: String): Boolean =
+    s.split(".").let { it.size == 4 && it.all { o -> (o.toIntOrNull() ?: 999) in 0..255 } }
+
+/** Render a line, turning any valid IPv4 address into a tappable link. */
+private fun linkifyIps(text: String, color: Color, onIp: (String) -> Unit): AnnotatedString =
+    buildAnnotatedString {
+        var last = 0
+        for (m in IP_RE.findAll(text)) {
+            if (!validIp(m.value)) continue
+            append(text.substring(last, m.range.first))
+            withLink(LinkAnnotation.Clickable(
+                tag = m.value,
+                styles = TextLinkStyles(SpanStyle(color = color,
+                    textDecoration = TextDecoration.Underline)),
+            ) { onIp(m.value) }) { append(m.value) }
+            last = m.range.last + 1
+        }
+        if (last < text.length) append(text.substring(last))
+    }
+
+/** The tools you can hand a discovered IP to, with the param each one fills. */
+private data class Handoff(
+    val label: String, val toolId: String, val param: String,
+    val value: (String) -> String = { it }, val extra: Map<String, String> = emptyMap(),
+)
+
+private val HANDOFFS = listOf(
+    Handoff("Ping", "ping", "target"),
+    Handoff("Port scan", "portscan", "target"),
+    Handoff("Fingerprint", "fingerprint", "target"),
+    Handoff("TLS certificate", "tls", "host"),
+    Handoff("HTTP probe", "http", "url", value = { "http://$it" }),
+    Handoff("Traceroute", "traceroute", "target"),
+    Handoff("Reverse DNS", "dns", "name", extra = mapOf("record" to "PTR")),
+    Handoff("Vuln scan", "vulnscan", "target"),
+    Handoff("Assess with AI", "assess", "target"),
+    Handoff("SSH", "ssh", "host"),
+)
+
+@Composable
+private fun HandoffSheet(ip: String, available: Set<String>, onPick: (String, Map<String, String>) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        Text("Open  $ip  in", fontSize = 16.sp, fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
+        HorizontalDivider()
+        HANDOFFS.filter { it.toolId in available }.forEach { h ->
+            Text(h.label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth()
+                    .clickable { onPick(h.toolId, mapOf(h.param to h.value(ip)) + h.extra) }
+                    .padding(horizontal = 20.dp, vertical = 14.dp))
+        }
     }
 }

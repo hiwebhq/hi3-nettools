@@ -61,7 +61,7 @@ import com.hi3.nettools.ssh.SshTerminal
  * then a live console with a command input and a row of control keys.
  */
 @Composable
-fun TerminalScreen() {
+fun TerminalScreen(initialHost: String? = null) {
     val term = remember { SshTerminal() }
     DisposableEffect(Unit) { onDispose { term.dispose() } }
 
@@ -70,7 +70,8 @@ fun TerminalScreen() {
 
     when (state) {
         SshTerminal.State.Idle, SshTerminal.State.Error ->
-            ConnectForm(error = state == SshTerminal.State.Error, lastOutput = output) {
+            ConnectForm(error = state == SshTerminal.State.Error, lastOutput = output,
+                initialHost = initialHost) {
                 term.connect(it)
             }
         else -> TerminalView(
@@ -89,13 +90,14 @@ fun TerminalScreen() {
 private fun ConnectForm(
     error: Boolean,
     lastOutput: String,
+    initialHost: String? = null,
     onConnect: (SshTerminal.Config) -> Unit,
 ) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var profiles by remember { mutableStateOf(prefs.sshProfiles) }
 
-    var host by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf(initialHost.orEmpty()) }
     var port by remember { mutableStateOf("22") }
     var user by remember { mutableStateOf("") }
     var usePassword by remember { mutableStateOf(true) }
