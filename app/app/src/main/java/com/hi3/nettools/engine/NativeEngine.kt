@@ -70,7 +70,7 @@ class NativeEngine(private val context: Context) {
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess())
-        add(forgeLite()); add(bruteNative()); add(msfNative())
+        add(forgeLite()); add(bruteNative()); add(msfNative()); add(captureNative())
     }.associateBy { it.spec.id }
 
     /** Full catalog: native tools (available) + the on-device SSH terminal +
@@ -1474,6 +1474,19 @@ class NativeEngine(private val context: Context) {
                 title = "Valid credentials"))
     }
 
+    private fun captureNative() = NativeTool(
+        spec = tool("capture", "DNS Capture", "capture", "active",
+            "Capture this device's DNS lookups with a local VPN (no root).",
+            doc = "Runs a local VpnService that captures only DNS queries and leaves all other " +
+                "traffic alone, so connectivity is unaffected. Shows every domain the device " +
+                "and its apps resolve, with answer IPs, and exports the log. No root. Full " +
+                "packet capture with HTTP and cleartext credentials needs the network engine. " +
+                "Authorized use only.",
+            params = listOf()),
+    ) { _ ->
+        line("; open the DNS Capture screen (tap this tool) to start or stop capture")
+    }
+
     private fun msfNative() = NativeTool(
         spec = tool("msf", "Metasploit RPC", "exploit", "offensive",
             "Search Metasploit modules and launch exploits via msfrpcd.",
@@ -1580,7 +1593,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.27.0-native"
+        const val VERSION = "0.28.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1603,8 +1616,6 @@ class NativeEngine(private val context: Context) {
         private val ENGINE_ONLY: List<Tool> = listOf(
             engineOnly("vulnscan", "Vulnerability Scan", "mapping", "active",
                 "nmap NSE vuln scripts. Needs the network engine."),
-            engineOnly("capture", "Packet Capture", "capture", "offensive",
-                "PCAP capture. Needs tcpdump + root (network engine)."),
             engineOnly("mitm", "MITM (ARP spoof)", "mitm", "offensive",
                 "ARP-spoof interception. Needs raw sockets/root (network engine)."),
             engineOnly("dnsspoof", "DNS Spoof", "mitm", "offensive",

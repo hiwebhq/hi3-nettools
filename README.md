@@ -207,7 +207,8 @@ standalone, without root:
 > banners) · `inventory`\* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
-> `msf` (Metasploit RPC)‡ · `ssh` (interactive terminal)
+> `msf` (Metasploit RPC)‡ · `capture` (DNS, via a local VpnService) ·
+> `ssh` (interactive terminal)
 
 `*` best-effort: `traceroute` uses the device's `ping` binary; `inventory`'s
 MAC/vendor depends on `/proc/net/arp` access; `wifi` needs location permission
@@ -313,8 +314,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.27
+## Status: v0.28
 
+- ✅ On-device DNS capture: a local VpnService captures only the device's DNS lookups
+  and leaves every other flow on the normal network, so connectivity is unaffected and
+  no root is needed. A live list shows each domain the device and its apps resolve, with
+  record type and answer IPs, and exports to text. Verified end to end on an emulator:
+  consent, live A/PTR capture forwarded to the real upstream, and a clean stop that
+  restores the normal resolver. Full packet capture with HTTP and cleartext credentials
+  stays on the network engine
 - ✅ Native Metasploit RPC: a hand-rolled MessagePack-RPC client talks to a reachable
   `msfrpcd` on-device (search modules, launch exploits, list sessions). The MessagePack
   codec is verified both ways against Python's `msgpack`; the live daemon handshake needs
@@ -360,7 +368,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (23 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (24 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

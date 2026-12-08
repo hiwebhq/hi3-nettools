@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.hi3.nettools.R
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.ui.screens.AboutScreen
+import com.hi3.nettools.ui.screens.CaptureScreen
 import com.hi3.nettools.ui.screens.HelpScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
@@ -55,6 +56,7 @@ private sealed interface Screen {
     data class Terminal(val host: String? = null) : Screen
     data class Speed(val tool: Tool) : Screen
     data object Wifi : Screen
+    data object Capture : Screen
     data object Settings : Screen
     data object About : Screen
     data object Help : Screen
@@ -122,6 +124,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         tool.category == "shell" -> Screen.Terminal()
                         tool.id == "speedtest" -> Screen.Speed(tool)
                         tool.id == "wifi" -> Screen.Wifi
+                        tool.id == "capture" && vm.standalone -> Screen.Capture
                         else -> Screen.Detail(tool)
                     }
                 }, onOpenWith = openWith)
@@ -129,6 +132,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Terminal -> TerminalScreen(s.host)
                 is Screen.Speed -> SpeedTestScreen(vm, s.tool)
                 is Screen.Wifi -> WifiScreen()
+                is Screen.Capture -> CaptureScreen()
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
                 is Screen.About -> AboutScreen(vm)
                 is Screen.Help -> HelpScreen(vm, onOpen = { tool -> screen = Screen.Detail(tool) })
