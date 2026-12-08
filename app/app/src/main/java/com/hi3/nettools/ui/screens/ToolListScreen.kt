@@ -203,7 +203,10 @@ private fun AdvancedDivider() {
 
 @Composable
 private fun ToolTile(tool: Tool, onOpen: (Tool) -> Unit) {
-    val tint = if (tool.available) riskColor(tool.danger) else MaterialTheme.colorScheme.outline
+    // One consistent accent for every tile icon (the theme's blue). Risk is conveyed
+    // by the Advanced grouping and the detail-screen badge + safety gate, not by color.
+    val tint = if (tool.available) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outline
     Surface(
         onClick = { onOpen(tool) },
         shape = RoundedCornerShape(16.dp),
