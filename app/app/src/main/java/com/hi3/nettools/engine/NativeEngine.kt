@@ -211,7 +211,11 @@ class NativeEngine(private val context: Context) {
             err("${it.javaClass.simpleName}: ${it.message}"); return@NativeTool
         }
         if (records.isEmpty()) line("; no records") else records.forEach { line("$qname\t$rtype\t$it") }
-        result("${records.size} record(s)")
+        val dnsRows = records.map { listOf(qname, rtype, it) }
+        resultView("${records.size} record(s)",
+            vStats(vStat("Records", records.size)),
+            vTable(listOf("Name", "Type", "Data"), dnsRows, title = "$rtype records", ipCol = 2),
+        )
     }
 
     private fun portscan() = NativeTool(
@@ -234,9 +238,15 @@ class NativeEngine(private val context: Context) {
         val ports = parsePorts(pr["ports"]?.ifBlank { "1-1024" } ?: "1-1024")
         line("; scanning ${ports.size} ports on ${addr.hostAddress}")
         val open = scanPorts(addr, ports, timeout)
-        if (open.isEmpty()) line("; no open ports found")
-        else open.sorted().forEach { line("$it/tcp\topen\t${serviceName(it)}") }
-        result("${open.size} open port(s)")
+        val openSorted = open.sorted()
+        if (openSorted.isEmpty()) line("; no open ports found")
+        else openSorted.forEach { line("$it/tcp\topen\t${serviceName(it)}") }
+        val psRows = openSorted.map { listOf("$it", "tcp", "open", serviceName(it)) }
+        resultView("${open.size} open port(s)",
+            vStats(vStat("Open ports", open.size), vStat("Scanned", ports.size)),
+            vTable(listOf("Port", "Proto", "State", "Service"), psRows,
+                title = "Open ports on ${addr.hostAddress}"),
+        )
     }
 
     private fun discover() = NativeTool(
@@ -340,14 +350,21 @@ class NativeEngine(private val context: Context) {
         val live = sweep(hosts, timeout)
         val arp = readArp().associateBy { it.ip }
         line("IP\tMAC\tVENDOR\tTYPE\tHOSTNAME")
+        val invRows = ArrayList<List<String>>()
         live.forEach { ip ->
             val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault("")
             val mac = arp[ip]?.mac ?: ""
             val vendor = if (mac.isNotBlank()) ouiVendor(mac) else ""
             val htype = guessDeviceType(vendor = vendor, hostname = if (host != ip) host else "")
-            line("$ip\t$mac\t$vendor\t${htype.ifBlank { "-" }}\t${if (host != ip) host else ""}")
+            val hostName = if (host != ip) host else ""
+            line("$ip\t$mac\t$vendor\t${htype.ifBlank { "-" }}\t$hostName")
+            invRows.add(listOf(ip, mac, vendor.ifBlank { "?" }, htype.ifBlank { "-" }, hostName))
         }
-        result("${live.size} host(s)")
+        resultView("${live.size} host(s)",
+            vStats(vStat("Hosts", live.size)),
+            vTable(listOf("IP", "MAC", "Vendor", "Type", "Hostname"), invRows,
+                title = "Assets", ipCol = 0),
+        )
     }
 
     // ---- device/service discovery, internet health, Wi-Fi (Fing-style) --------
@@ -771,7 +788,27 @@ class NativeEngine(private val context: Context) {
         if (sans.isNotEmpty()) line("SANs     : ${sans.joinToString(", ")}")
         val trusted = verifyTrust(host, port, servername, timeout)
         line(if (trusted) "trusted  : yes (system trust store)" else "trusted  : NO (not accepted by system trust store)")
-        result("$proto, ${if (trusted) "trusted" else "untrusted"}")
+
+        val daysTone = if (daysLeft < 0) "bad" else if (daysLeft < 30) "warn" else "good"
+        val trustTone = if (trusted) "good" else "bad"
+        val tlsFields = mutableListOf(
+            vField("Subject", cn(cert.subjectX500Principal.name)),
+            vField("Issuer", cn(cert.issuerX500Principal.name)),
+            vField("Protocol", "$proto  $cipher"),
+            vField("Valid from", fmt.format(cert.notBefore)),
+            vField("Valid to", fmt.format(cert.notAfter)),
+            vField("Days left", daysLeft, daysTone),
+        )
+        if (sans.isNotEmpty()) tlsFields.add(vField("SANs", sans.joinToString(", ")))
+        tlsFields.add(vField("Trusted", if (trusted) "yes" else "NO", trustTone))
+        resultView("$proto, ${if (trusted) "trusted" else "untrusted"}",
+            vStats(
+                vStat("Protocol", proto),
+                vStat("Days left", daysLeft, daysTone),
+                vStat("Trusted", if (trusted) "yes" else "no", trustTone),
+            ),
+            vCard("Certificate", tlsFields),
+        )
     }
 
     private fun whoisLookup() = NativeTool(
@@ -1162,7 +1199,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.16.0-native"
+        const val VERSION = "0.17.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -1214,6 +1251,40 @@ class NativeTool(
 private suspend fun FlowCollector<StreamEvent>.line(s: String) = emit(StreamEvent("line", s))
 private suspend fun FlowCollector<StreamEvent>.err(s: String) = emit(StreamEvent("error", s))
 private suspend fun FlowCollector<StreamEvent>.result(s: String) = emit(StreamEvent("result", s))
+
+/** Emit a result carrying a structured view. Data shape matches the Python
+ *  engine's `{"view": {"blocks": [...]}}`, which the app's ResultView reads. */
+private suspend fun FlowCollector<StreamEvent>.resultView(s: String, vararg blocks: JSONObject) =
+    emit(StreamEvent("result", s, JSONObject().put("view", vView(*blocks))))
+
+// ---- structured result view (tables / stat tiles / cards) -----------------
+// Mirrors engine/hi3_nettools/view.py so native results render the same way.
+private fun vStat(label: String, value: Any, tone: String = ""): JSONObject =
+    JSONObject().put("label", label).put("value", value.toString())
+        .apply { if (tone.isNotEmpty()) put("tone", tone) }
+
+private fun vStats(vararg items: JSONObject): JSONObject =
+    JSONObject().put("kind", "stats").put("items", JSONArray(items.toList()))
+
+private fun vTable(columns: List<String>, rows: List<List<String>>,
+                   title: String = "", ipCol: Int = -1): JSONObject =
+    JSONObject().put("kind", "table")
+        .put("columns", JSONArray(columns))
+        .put("rows", JSONArray(rows.map { JSONArray(it) }))
+        .apply {
+            if (title.isNotEmpty()) put("title", title)
+            if (ipCol >= 0) put("ip_col", ipCol)
+        }
+
+private fun vField(label: String, value: Any, tone: String = ""): JSONObject =
+    JSONObject().put("label", label).put("value", value.toString())
+        .apply { if (tone.isNotEmpty()) put("tone", tone) }
+
+private fun vCard(title: String, fields: List<JSONObject>): JSONObject =
+    JSONObject().put("kind", "card").put("title", title).put("fields", JSONArray(fields))
+
+private fun vView(vararg blocks: JSONObject): JSONObject =
+    JSONObject().put("blocks", JSONArray(blocks.toList()))
 
 private fun p(
     name: String, type: String = "string", label: String = name.replaceFirstChar { it.uppercase() },

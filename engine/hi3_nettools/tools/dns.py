@@ -5,6 +5,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 
 class Dns(NetTool):
@@ -65,5 +66,11 @@ class Dns(NetTool):
         records = [r.to_text() for r in answers]
         for r in records:
             yield Event.line(f"{query_name}\t{rtype}\t{r}")
-        yield Event.result({"name": query_name, "type": rtype, "records": records},
-                           text=f"{len(records)} record(s)")
+        rows = [[query_name, rtype, r] for r in records]
+        yield Event.result(
+            {"name": query_name, "type": rtype, "records": records,
+             "view": view(
+                 stats(stat("Records", len(records))),
+                 table(["Name", "Type", "Data"], rows, title=f"{rtype} records", ip_col=2),
+             )},
+            text=f"{len(records)} record(s)")

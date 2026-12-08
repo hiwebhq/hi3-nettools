@@ -1,0 +1,62 @@
+"""view — build the structured result envelope the app renders as tables, stat
+tiles, and cards.
+
+A tool attaches a view to its result event:
+
+    from ..view import view, stats, stat, table, card, field
+    yield Event.result({..., "view": view(stats(...), table(...))}, text="…")
+
+The app reads ``data["view"]["blocks"]`` and renders each block by its ``kind``.
+A client that gets no view falls back to the tool's streamed text lines, so a
+view is always optional and never the only copy of the data.
+
+Block kinds:
+  stats  a row of labelled numbers (stat tiles)
+  table  columns + rows; ``ip_col`` marks a column of IPs the UI makes tappable
+  card   a titled list of label/value fields
+
+A ``tone`` of "good", "warn", or "bad" colors a stat or field; "" is neutral.
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+
+def stat(label: str, value: Any, tone: str = "") -> dict:
+    d: dict[str, Any] = {"label": label, "value": str(value)}
+    if tone:
+        d["tone"] = tone
+    return d
+
+
+def stats(*items: dict) -> dict:
+    return {"kind": "stats", "items": [i for i in items if i]}
+
+
+def table(columns: list[str], rows: list[list[Any]], title: str = "",
+          ip_col: Optional[int] = None) -> dict:
+    d: dict[str, Any] = {
+        "kind": "table",
+        "columns": list(columns),
+        "rows": [[str(c) for c in r] for r in rows],
+    }
+    if title:
+        d["title"] = title
+    if ip_col is not None:
+        d["ip_col"] = ip_col
+    return d
+
+
+def field(label: str, value: Any, tone: str = "") -> dict:
+    d: dict[str, Any] = {"label": label, "value": str(value)}
+    if tone:
+        d["tone"] = tone
+    return d
+
+
+def card(title: str, fields: list[dict]) -> dict:
+    return {"kind": "card", "title": title, "fields": [f for f in fields if f]}
+
+
+def view(*blocks: dict) -> dict:
+    return {"blocks": [b for b in blocks if b]}

@@ -3,20 +3,29 @@ package com.hi3.nettools.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,57 +45,44 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
     var apiKey by remember { mutableStateOf(vm.assessApiKey) }
 
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // --- Engine mode ---
-        Text("Engine mode", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        SectionHeader("Engine mode", "Engine mode",
+            "Standalone runs the tools natively on this device, with no server and no " +
+                "internet, so it works on an isolated network. These run natively, no root: " +
+                "netinfo, ping, dns, portscan, discover, traceroute, fingerprint, inventory, " +
+                "services, http, tls, whois, wol, speed test, internet checks, Wi-Fi, SSH, and " +
+                "AI assess (needs a key).\n\nNetwork engine drives the Python engine over its " +
+                "API and adds the raw-packet and heavy-engine modules (forge, capture, mitm, " +
+                "dnsspoof, creds, vulnscan, msf, bruteforce). Run `nettools serve` on this " +
+                "device in Termux, or on a host, then set its URL below.")
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (vm.standalone) "Standalone (on-device)" else "Network engine",
-                            color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                        Text(
-                            if (vm.standalone)
-                                "Tools run natively on this device. No server, works fully offline."
-                            else
-                                "Drives the Python engine over its API (all 25 modules).",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-                        )
-                    }
-                    Switch(checked = vm.standalone, onCheckedChange = { vm.switchStandalone(it) })
-                }
-                Text(
-                    "Standalone runs these natively, no root: netinfo, ping, dns, portscan, " +
-                        "discover, traceroute*, fingerprint (banners), inventory*, http, tls, " +
-                        "whois, wol, SSH terminal, and AI assess (needs an API key). Raw-packet and " +
-                        "heavy-engine modules (forge, capture, mitm, dnsspoof, creds, vulnscan, " +
-                        "msf, bruteforce) require Network engine mode.",
-                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp,
-                )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (vm.standalone) "Standalone (on-device)" else "Network engine",
+                    Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                Switch(checked = vm.standalone, onCheckedChange = { vm.switchStandalone(it) })
             }
         }
 
-        // --- Network engine URL (only relevant in network mode) ---
-        Text("Network engine", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Engine base URL") },
-            supportingText = {
-                Text("On-device Termux: http://127.0.0.1:8787 · a host on your LAN: http://<ip>:8787")
-            },
-            singleLine = true,
-            enabled = !vm.standalone,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = { vm.updateBaseUrl(url); onDone() }, enabled = !vm.standalone) {
-            Text("Save & connect")
+        // --- Network engine URL (only in network mode) ---
+        if (!vm.standalone) {
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("Engine base URL") },
+                supportingText = { Text("Termux: http://127.0.0.1:8787 · LAN host: http://<ip>:8787") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { vm.updateBaseUrl(url); onDone() }) { Text("Save & connect") }
         }
 
         // --- Theme ---
-        Text("Theme", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        SectionHeader("Theme")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Dark" to 0, "Light" to 1, "Stealth" to 2).forEach { (label, mode) ->
                 FilterChip(
@@ -98,43 +94,39 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
         }
 
         // --- AI assessment (the `assess` tool) ---
-        Text("AI assessment", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("Anthropic API key") },
-                    supportingText = {
-                        Text("Used by the AI Assess tool. Stored only on this device, " +
-                            "sent only to api.anthropic.com.")
-                    },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+        SectionHeader("AI assessment", "AI assessment",
+            "The AI Assess tool sends a scan's findings to Claude for a plain-English risk " +
+                "summary. The key is stored only on this device and sent only to " +
+                "api.anthropic.com. Faster, cheaper models are to the left; Haiku handles " +
+                "scan summaries well.")
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            label = { Text("Anthropic API key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.updateAssessKey(apiKey) }) { Text("Save key") }
+            listOf(
+                "Haiku" to "claude-haiku-5-5",
+                "Sonnet" to "claude-sonnet-5-5",
+                "Opus" to "claude-opus-5-5",
+            ).forEach { (label, model) ->
+                FilterChip(
+                    selected = vm.assessModel == model,
+                    onClick = { vm.chooseAssessModel(model) },
+                    label = { Text(label) },
                 )
-                Button(onClick = { vm.updateAssessKey(apiKey) }) { Text("Save key") }
-                Text("Model", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "Haiku" to "claude-haiku-5-5",
-                        "Sonnet" to "claude-sonnet-5-5",
-                        "Opus" to "claude-opus-5-5",
-                    ).forEach { (label, model) ->
-                        FilterChip(
-                            selected = vm.assessModel == model,
-                            onClick = { vm.chooseAssessModel(model) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                Text("Faster and cheaper to the left. Haiku handles scan summaries well.",
-                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp)
             }
         }
 
         // --- App updates (over the air from GitHub) ---
-        Text("App updates", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        SectionHeader("App updates", "App updates",
+            "Pulls the latest build straight from the GitHub repo. Android will ask you to " +
+                "allow installs from this app the first time you accept one.")
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Installed: v${vm.installedVersion}",
@@ -165,18 +157,37 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                         Text("Download & install v${info.versionName}")
                     }
                 }
-                Text("Pulls the latest build from the GitHub repo. Android will ask you to " +
-                    "allow installs from this app the first time.",
-                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp)
             }
         }
+    }
+}
 
-        Text(
-            "Standalone needs no internet and no server — ideal for an isolated private " +
-                "network. For the full offensive/root toolkit, run `nettools serve` (on this " +
-                "device in Termux, or a host) and use Network engine mode.",
-            fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+/** A section title with an optional ⓘ that opens a dialog, so long explanations
+ *  live behind a tap instead of filling the screen. */
+@Composable
+private fun SectionHeader(title: String, infoTitle: String? = null, infoText: String? = null) {
+    var open by remember { mutableStateOf(false) }
+    if (open && infoText != null) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+            title = { Text(infoTitle ?: title, fontSize = 18.sp) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(infoText, fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
         )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+        if (infoText != null) {
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = { open = true }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Outlined.Info, contentDescription = "About $title",
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+            }
+        }
     }
 }

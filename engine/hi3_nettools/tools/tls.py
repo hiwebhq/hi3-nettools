@@ -10,6 +10,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import card, field, stat, stats, view
 
 
 def _flatten(pairs) -> dict:
@@ -132,6 +133,39 @@ class Tls(NetTool):
         if r["trusted"]:
             yield Event.line("trusted  : yes (system trust store)")
         else:
-            yield Event.line(f"trusted  : NO — {r['untrusted_reason']}")
+            yield Event.line(f"trusted  : NO, {r['untrusted_reason']}")
+
+        days = r["days_left"]
+        if days is None:
+            days_tone = ""
+        elif days < 0:
+            days_tone = "bad"
+        elif days < 30:
+            days_tone = "warn"
+        else:
+            days_tone = "good"
+        trust_tone = "good" if r["trusted"] else "bad"
+        fields = [
+            field("Subject", r["subject"].get("commonName", "?")),
+            field("Issuer", r["issuer"].get("commonName", "?")),
+            field("Protocol", f"{r['protocol']}  {r['cipher'] or ''}".strip()),
+            field("Valid from", r["not_before"] or "?"),
+            field("Valid to", r["not_after"] or "?"),
+        ]
+        if days is not None:
+            fields.append(field("Days left", days, tone=days_tone))
+        if r["serial"]:
+            fields.append(field("Serial", r["serial"]))
+        if r["sans"]:
+            fields.append(field("SANs", ", ".join(r["sans"])))
+        fields.append(field("Trusted", "yes" if r["trusted"] else "NO", tone=trust_tone))
+        r["view"] = view(
+            stats(
+                stat("Protocol", r["protocol"] or "?"),
+                stat("Days left", days if days is not None else "?", tone=days_tone),
+                stat("Trusted", "yes" if r["trusted"] else "no", tone=trust_tone),
+            ),
+            card("Certificate", fields),
+        )
         yield Event.result(r, text=f"{r['protocol']}, "
                            f"{'trusted' if r['trusted'] else 'untrusted'}")

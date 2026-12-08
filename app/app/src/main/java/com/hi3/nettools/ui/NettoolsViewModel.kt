@@ -153,6 +153,14 @@ class NettoolsViewModel(
         }
     }
 
+    /** Clear the shared output when opening a tool, so one tool's result never
+     *  lingers on another's screen. Skipped while a job is in flight. */
+    fun resetOutput() {
+        if (running) return
+        console.clear()
+        jobState = ""
+    }
+
     fun cancel() {
         jobState = "stopping…"
         jobHandle?.cancel()

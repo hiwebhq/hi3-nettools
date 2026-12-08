@@ -88,9 +88,18 @@ fun ToolDetailScreen(
     var helpOpen by remember(tool.id) { mutableStateOf(false) }
     if (helpOpen) HelpDialog(tool) { helpOpen = false }
 
-    // The output console can be collapsed so it doesn't crowd the Run button.
-    var consoleExpanded by remember { mutableStateOf(true) }
-    LaunchedEffect(vm.running) { if (vm.running) consoleExpanded = true }
+    // Opening a tool starts with a clean output; a prior tool's result never lingers.
+    LaunchedEffect(tool.id) { vm.resetOutput() }
+
+    // The output console starts collapsed on every screen so it never covers the
+    // controls; the headline result is the structured ResultView above it. Tap to open.
+    var consoleExpanded by remember(tool.id) { mutableStateOf(false) }
+
+    // The latest structured result (a tool that emits a `view` envelope).
+    val resultView = remember(vm.console.size) {
+        vm.console.lastOrNull { it.type == "result" && it.data?.optJSONObject("view") != null }
+            ?.data?.optJSONObject("view")
+    }
 
     // "Open in …" handoff: tapping an IP in the output opens this sheet.
     var handoffIp by remember { mutableStateOf<String?>(null) }
@@ -158,6 +167,11 @@ fun ToolDetailScreen(
                 }
                 Text(vm.jobState, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            if (resultView != null) {
+                Spacer(Modifier.height(2.dp))
+                ResultView(resultView) { handoffIp = it }
             }
         }
         ConsolePanel(vm, consoleExpanded, onToggle = { consoleExpanded = !consoleExpanded }) {

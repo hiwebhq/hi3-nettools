@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "0.16.0",
+  "versionCode": 18,
+  "versionName": "0.17.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "f19ba84e9c4e578d5cb79f0a22820b41262cfcdafc64b5d9ab45fcc20ce9381f",
-  "notes": "v0.16.0: Internet Outages module (recent world outages by country/region/network, live from IODA, native in standalone and via the engine). UI: per-module help moved to a top-line info button that opens a popup (reclaims screen space), and the output console is now collapsible so it stays clear of the Run button."
+  "sha256": "fa736b5b6a0ca459b20b4952467099fd2f6eb43aed2e23fcb9fe427747570d45",
+  "notes": "Structured results (tables, stat tiles, cards) with tap-to-handoff rows; output console starts collapsed; tightened Settings onto one screen with info popups."
 }

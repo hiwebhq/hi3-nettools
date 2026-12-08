@@ -73,9 +73,14 @@ data class Tool(
     }
 }
 
-/** One event in a job's live output stream. */
-data class StreamEvent(val type: String, val text: String) {
+/** One event in a job's live output stream. [data] carries a structured result
+ *  payload on `result` events (may hold a `view` envelope the UI renders). */
+data class StreamEvent(val type: String, val text: String, val data: JSONObject? = null) {
     companion object {
-        fun from(o: JSONObject) = StreamEvent(o.optString("type", "line"), o.optString("text", ""))
+        fun from(o: JSONObject) = StreamEvent(
+            o.optString("type", "line"),
+            o.optString("text", ""),
+            o.optJSONObject("data"),
+        )
     }
 }

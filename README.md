@@ -55,12 +55,20 @@ one-tap fills from the device's current network:
 | ![SSH connect form with a saved session](docs/screenshots/app-ssh-saved.png) | ![This subnet / gateway / my IP chips on a CIDR field](docs/screenshots/app-quickfill.png) |
 
 Per-module help opens from a top-line info button as a popup, and the output
-console collapses so it stays out of the way. Tapping any IP in a result opens
+console starts collapsed so it stays out of the way. Tapping any IP in a result opens
 it in another tool. Internet Outages lists live world outages from IODA:
 
 | Per-module help popup | Internet Outages (IODA) |
 |-----------------------|-------------------------|
 | ![Help popup with description and parameters](docs/screenshots/app-help.png) | ![Recent internet outages ranked by country](docs/screenshots/app-outages.png) |
+
+Scan and discovery results render as stat tiles, tables, and cards instead of plain
+text, and the raw stream stays in the collapsible console below. Table rows carry
+the tap-an-IP handoff, so a DNS answer or an inventory row opens straight into another tool:
+
+| Structured table (tappable IPs) | Certificate card with tone colors |
+|---------------------------------|-----------------------------------|
+| ![DNS lookup rendered as a table](docs/screenshots/app-result-table.png) | ![TLS certificate rendered as stat tiles and a card](docs/screenshots/app-result-card.png) |
 
 ### The desktop dashboard
 
@@ -300,10 +308,14 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.11
+## Status: v0.17
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
+- ✅ Structured results: tools emit a self-describing view (stat tiles, tables, cards)
+  rendered the same in the app, with table rows carrying the tap-an-IP handoff; the
+  raw stream stays in a console that starts collapsed. Tightened Settings onto one
+  screen with info popups
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable

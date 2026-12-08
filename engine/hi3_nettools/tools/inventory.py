@@ -14,6 +14,7 @@ from typing import AsyncIterator
 from ..base import NetTool, run_blocking
 from ..devid import guess_device_type
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
+from ..view import stat, stats, table, view
 
 
 class Inventory(NetTool):
@@ -82,7 +83,16 @@ class Inventory(NetTool):
             hosts.append({"ip": ip, "mac": mac, "vendor": vendor,
                           "type": dtype, "hostname": hostname})
 
-        yield Event.result({"hosts": hosts}, text=f"{len(hosts)} host(s)")
+        rows = [[h["ip"], h["mac"] or "", h["vendor"] or "?", h["type"] or "-",
+                 h["hostname"] or ""] for h in hosts]
+        yield Event.result(
+            {"hosts": hosts,
+             "view": view(
+                 stats(stat("Hosts", len(hosts))),
+                 table(["IP", "MAC", "Vendor", "Type", "Hostname"], rows,
+                       title="Assets", ip_col=0),
+             )},
+            text=f"{len(hosts)} host(s)")
 
 
 def _vendor_local(conf, mac: str) -> str:
