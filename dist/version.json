@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "0.20.0",
+  "versionCode": 22,
+  "versionName": "0.21.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "a9de4fe0077a6f9fa787a1797d387e06c3b11d293b090a28c46ee639b1609282",
-  "notes": "Tier 3: share/export a tool result as text or JSON (structured view + data) via copy or the Android share sheet."
+  "sha256": "2abc37981452cfbc552bc140b783e7761b448b84ecf0ca527108ce31d92df90a",
+  "notes": "v0.21.0: offensive tools now confirm before running, with a 'don't ask again this session' option."
 }

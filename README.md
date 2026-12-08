@@ -308,10 +308,12 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
-## Status: v0.20
+## Status: v0.21
 
 - ✅ Native Android app (Kotlin/Compose): a launcher grid of icon tiles grouped by
   category, with an Advanced section for the offensive/engine-only tools
+- ✅ Safety gate: an offensive tool (forge, mitm, dnsspoof, creds, vulnscan, msf,
+  bruteforce) confirms before it runs, with a "don't ask again this session" option
 - ✅ Share a result: once a tool finishes, a share action on its screen copies or
   sends the output as text or JSON (the structured view and data included) through
   the Android share sheet

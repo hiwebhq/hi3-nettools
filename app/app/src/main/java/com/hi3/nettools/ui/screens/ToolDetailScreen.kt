@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +99,21 @@ fun ToolDetailScreen(
 
     var exportOpen by remember(tool.id) { mutableStateOf(false) }
     if (exportOpen) ExportDialog(tool, vm) { exportOpen = false }
+
+    // Offensive tools pass through a confirmation gate before the first run,
+    // unless the user has already waved it off for this session.
+    var gateOpen by remember(tool.id) { mutableStateOf(false) }
+    if (gateOpen) {
+        OffensiveGateDialog(
+            tool = tool,
+            onCancel = { gateOpen = false },
+            onConfirm = { dontAskAgain ->
+                gateOpen = false
+                if (dontAskAgain) vm.ackOffensiveForSession()
+                vm.run(tool, values.toMap())
+            },
+        )
+    }
 
     // Opening a tool starts with a clean output; a prior tool's result never lingers.
     LaunchedEffect(tool.id) { vm.resetOutput() }
@@ -175,7 +191,10 @@ fun ToolDetailScreen(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
-                    onClick = { vm.run(tool, values.toMap()) },
+                    onClick = {
+                        if (tool.danger == "offensive" && !vm.offensiveAckAll) gateOpen = true
+                        else vm.run(tool, values.toMap())
+                    },
                     enabled = tool.available && !vm.running,
                 ) { Text("Run") }
                 if (vm.running) {
@@ -261,6 +280,44 @@ private fun ExportDialog(tool: Tool, vm: NettoolsViewModel, onClose: () -> Unit)
                 ExportRow("Share as text") { share("text/plain", buildExportText(tool, vm)) }
                 ExportRow("Copy as JSON") { copy("JSON", buildExportJson(tool, vm)) }
                 ExportRow("Share as JSON") { share("application/json", buildExportJson(tool, vm)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun OffensiveGateDialog(
+    tool: Tool,
+    onCancel: () -> Unit,
+    onConfirm: (dontAskAgain: Boolean) -> Unit,
+) {
+    var dontAsk by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        confirmButton = {
+            TextButton(onClick = { onConfirm(dontAsk) }) {
+                Text("Run", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        title = { Text("Run ${tool.name}?", fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "This is an offensive tool. It can disrupt or interfere with the " +
+                        "target network. Only run it on networks and hosts you are " +
+                        "authorized to test.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { dontAsk = !dontAsk },
+                ) {
+                    Checkbox(checked = dontAsk, onCheckedChange = { dontAsk = it })
+                    Spacer(Modifier.width(4.dp))
+                    Text("Don't ask again this session", fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface)
+                }
             }
         },
     )

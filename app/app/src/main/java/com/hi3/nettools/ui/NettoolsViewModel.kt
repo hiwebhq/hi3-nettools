@@ -49,6 +49,11 @@ class NettoolsViewModel(
     var running by mutableStateOf(false); private set
     var jobState by mutableStateOf(""); private set
 
+    // Once the user ticks "don't ask again" on the offensive-tool safety gate,
+    // suppress it for the rest of this app session (cleared when the app restarts).
+    var offensiveAckAll by mutableStateOf(false); private set
+    fun ackOffensiveForSession() { offensiveAckAll = true }
+
     private var engine: Engine = buildEngine()
     private var jobHandle: Job? = null
     private var refreshJob: Job? = null
