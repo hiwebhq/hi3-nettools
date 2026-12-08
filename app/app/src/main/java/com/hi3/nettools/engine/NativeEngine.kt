@@ -560,9 +560,28 @@ class NativeEngine(private val context: Context) {
             return@NativeTool
         }
         if (!wm.isWifiEnabled) { err("Wi-Fi is off. Turn it on to scan"); return@NativeTool }
-        @Suppress("DEPRECATION") val results = wm.scanResults
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val locationOn = lm != null && runCatching {
+            lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+        if (!locationOn) {
+            err("Location is off. Android only returns Wi-Fi scans when Location services are on.")
+            return@NativeTool
+        }
+        // Trigger a fresh scan, then wait briefly for results (startScan is async + throttled).
+        line("scanning …")
+        @Suppress("DEPRECATION") runCatching { wm.startScan() }
+        @Suppress("DEPRECATION") var results = wm.scanResults
+        val deadline = System.currentTimeMillis() + 10_000
+        while (results.isEmpty() && System.currentTimeMillis() < deadline) {
+            delay(700)
+            currentCoroutineContext().ensureActive()
+            @Suppress("DEPRECATION") val r = wm.scanResults
+            results = r
+        }
         if (results.isEmpty()) {
-            line("; no scan results (scans are throttled; try again shortly)")
+            line("; no networks found (Android rate-limits scans; wait ~30s and retry)")
             result("0"); return@NativeTool
         }
         line("SSID\tCHAN\tSIGNAL\tSECURITY\tBSSID")
@@ -1094,7 +1113,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.13.0-native"
+        const val VERSION = "0.14.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 

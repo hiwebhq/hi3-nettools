@@ -43,12 +43,14 @@ import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
 import com.hi3.nettools.ui.screens.ToolDetailScreen
 import com.hi3.nettools.ui.screens.ToolListScreen
+import com.hi3.nettools.ui.screens.WifiScreen
 
 private sealed interface Screen {
     data object Home : Screen
     data class Detail(val tool: Tool) : Screen
     data object Terminal : Screen
     data class Speed(val tool: Tool) : Screen
+    data object Wifi : Screen
     data object Settings : Screen
 }
 
@@ -99,12 +101,14 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                     screen = when {
                         tool.category == "shell" -> Screen.Terminal
                         tool.id == "speedtest" -> Screen.Speed(tool)
+                        tool.id == "wifi" -> Screen.Wifi
                         else -> Screen.Detail(tool)
                     }
                 })
                 is Screen.Detail -> ToolDetailScreen(vm, s.tool)
                 is Screen.Terminal -> TerminalScreen()
                 is Screen.Speed -> SpeedTestScreen(vm, s.tool)
+                is Screen.Wifi -> WifiScreen()
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
             }
         }

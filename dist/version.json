@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "0.13.0",
+  "versionCode": 15,
+  "versionName": "0.14.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "aa8abbf77ad70aae751cad7da060003d5e84fbc52d3d9f16c69b3d7ed856ae82",
-  "notes": "v0.13.0: The speed test now has its own screen with live download/upload gauges that sweep as it runs, a latency readout, and a big Run button. Measurement streams the running Mbps so the dials move in real time."
+  "sha256": "1970b561a04f9764d032efbe2c7a67b7687d089ce2c8640923b3befbfafe36d0",
+  "notes": "v0.14.0: Wi-Fi scan now works — it triggers a real scan (needs Location on) and lists nearby access points as cards with signal bars, channel and band (2.4/5/6 GHz), security, and BSSID, strongest first, with a Rescan button."
 }
