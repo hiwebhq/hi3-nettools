@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "0.25.0",
+  "versionCode": 28,
+  "versionName": "0.26.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "e5834453779e7aee24e53a03283f2749f10d04bfbc31d84f40319640e6eccf83",
-  "notes": "Native forge + credential brute"
+  "sha256": "619041d321e2a926444c3fee06fe907c7c355a5aff9649857221da7f2bfda0d9",
+  "notes": "AI command bar, finding explainer, About + Help"
 }
