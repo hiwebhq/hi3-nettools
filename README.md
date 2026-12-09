@@ -100,7 +100,7 @@ navigation, the CLI, and the help system.
 - `netinfo`: this host's interfaces, gateway, DNS, routes, ARP, public IP
 - `ping`: reachability + RTT (wraps system `ping`)
 - `traceroute`: hop-by-hop path (wraps `traceroute` / `tracert`)
-- `dns`: forward/reverse/record lookups (nslookup/dig-style, via `dnspython`)
+- `dns`: forward/reverse/record lookups; also a 'public resolvers' mode that checks propagation across a dozen worldwide resolvers
 - `discover`: map a subnet, list live hosts (nmap `-sn` ping sweep / ARP)
 - `inventory`: ARP scan into IP + MAC + vendor (OUI) + device-type + hostname asset list
 - `services`: find devices by what they advertise over mDNS/Bonjour and SSDP/UPnP (AirPlay, Chromecast, printers, NAS, routers), with a device-type guess
@@ -110,7 +110,6 @@ navigation, the CLI, and the help system.
 - `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
 - `wol`: wake a host with a Wake-on-LAN magic packet
 - `email`: a domain's mail-security posture from its MX, SPF, and DMARC records
-- `dnsprop`: query one record across a dozen public resolvers and show where they agree
 - `speedtest`: measure internet latency, download, and upload (Cloudflare endpoints)
 - `inetcheck`: connectivity, public IP, ISP/ASN, and latency to major resolvers
 - `outages`: recent internet outages worldwide, by country, region, or network (IODA)
@@ -209,7 +208,6 @@ standalone, without root:
 > banners) · `vulnscan` (native assessment) · `inventory`* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
 > `asn` (ASN/BGP)† · `ripe` (RIS looking glass)† · `email` (SPF/DMARC/MX) ·
-> `dnsprop` (propagation across resolvers)† ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
 > `msf` (Metasploit RPC)‡ · `capture` (DNS, via a local VpnService) ·
 > `ssh` (interactive terminal)
@@ -316,6 +314,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.33
+
+- ✅ Consolidation: folded the DNS Propagation tool into DNS Lookup as a `resolvers`
+  choice (this resolver / all public). One tile instead of two, no lost capability, and
+  no stray fields since both modes share name + record. Verified on an emulator: google.com
+  single lookup returns A records; the public mode runs the dozen-resolver propagation check
+- ✅ Home grouping now puts the DNS/domain tools together under "DNS & Domains", so related
+  tools sit side by side without merging ones whose parameters differ (email stays separate)
+
 ## Status: v0.32
 
 - ✅ Home redesign for a 28-tool grid. Tools are regrouped into task-oriented sections
@@ -413,7 +420,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (29 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (28 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

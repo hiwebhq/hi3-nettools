@@ -1,7 +1,7 @@
 {
-  "versionCode": 34,
-  "versionName": "0.32.0",
+  "versionCode": 35,
+  "versionName": "0.33.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "e6de6bb6e7f4040f03681a48de9cf55b467e9b129f6b2ef85bc39b44b5c8ff3f",
-  "notes": "v0.32.0: home redesign (regroup + search + favorites + short labels)"
+  "sha256": "b7c6da36f5d1c1d49ece32ae2ef214694a6575fcb0d0a866463c1393f9c7e935",
+  "notes": "v0.33.0: merge DNS Propagation into DNS Lookup (resolvers mode)"
 }

@@ -68,7 +68,7 @@ class NativeEngine(private val context: Context) {
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
         add(asnLookup()); add(ripeLookingGlass())
-        add(emailSecurity()); add(dnsPropagation())
+        add(emailSecurity())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess()); add(vulnScan())
@@ -228,26 +228,76 @@ class NativeEngine(private val context: Context) {
 
     private fun dns() = NativeTool(
         spec = tool("dns", "DNS Lookup", "discovery", "safe",
-            "Resolve DNS records (A/AAAA/MX/NS/TXT/CNAME/SOA/PTR).",
+            "Resolve DNS records (A/AAAA/MX/NS/TXT/CNAME/SOA/PTR), on one resolver or many.",
             doc = "A built-in DNS client that queries your network's resolver directly " +
                 "over UDP. It works offline against a private/internal DNS server. Set a " +
-                "server to override the system resolver. No root.",
+                "server to override the system resolver. Set resolvers to 'All public' to " +
+                "ask the same question of a dozen public resolvers worldwide at once and " +
+                "see whether they agree (a propagation check after a DNS change). No root.",
             params = listOf(
                 p("name", required = true, help = "Name, or IP for PTR.", ph = "host.internal"),
                 p("record", "choice", default = "A",
                     choices = listOf("A", "AAAA", "MX", "NS", "TXT", "CNAME", "SOA", "PTR"),
                     help = "Record type."),
-                p("server", help = "Resolver IP (default: system DNS).", ph = "192.168.1.1"),
+                p("resolvers", "choice", default = "this",
+                    choices = listOf("this", "public"),
+                    help = "'this' = the server below (or system DNS); 'public' = a dozen " +
+                        "public resolvers worldwide, to check propagation."),
+                p("server", help = "Resolver IP (default: system DNS). Ignored for 'public'.",
+                    ph = "192.168.1.1"),
             )),
     ) { pr ->
         val name = pr["name"].orEmpty()
         if (name.isBlank()) { err("name is required"); return@NativeTool }
         val rtype = pr["record"]?.ifBlank { "A" } ?: "A"
+        val qname = if (rtype == "PTR") ptrName(name) else name
+
+        // Propagation mode: ask many public resolvers and show where they agree.
+        if (pr["resolvers"]?.ifBlank { "this" } == "public") {
+            line("; $rtype $qname across ${PUBLIC_RESOLVERS.size} public resolvers")
+            data class Res(val provider: String, val ip: String, val answers: List<String>, val ok: Boolean)
+            val results = coroutineScope {
+                PUBLIC_RESOLVERS.map { (provider, ip) ->
+                    async {
+                        val r = runCatching { DnsClient.query(ip, qname, rtype) }
+                        Res(provider, ip, r.getOrDefault(emptyList()).sorted(), r.isSuccess)
+                    }
+                }.map { it.await() }
+            }
+            val answered = results.filter { it.ok }
+            val groups = answered.filter { it.answers.isNotEmpty() }
+                .groupBy { it.answers.joinToString(", ") }
+            val consistent = groups.size <= 1
+            val rows = results.map { listOf(it.provider, it.ip,
+                if (!it.ok) "(no response)" else it.answers.joinToString(", ").ifBlank { "(empty)" }) }
+            val tones = results.map {
+                when {
+                    !it.ok || it.answers.isEmpty() -> "bad"
+                    consistent -> "good"
+                    else -> "warn"
+                }
+            }
+            results.forEach { line("${it.provider.padEnd(12)} ${it.ip.padEnd(16)} " +
+                if (it.ok) it.answers.joinToString(", ").ifBlank { "(empty)" } else "(no response)") }
+            resultView(
+                if (consistent) "$name: consistent" else "$name: ${groups.size} distinct answers",
+                vStats(
+                    vStat("Agreement", if (consistent) "consistent" else "mismatch",
+                        if (consistent) "good" else "warn"),
+                    vStat("Resolvers", "${answered.size}/${results.size}"),
+                    vStat("Distinct answers", groups.size, if (groups.size > 1) "warn" else "good"),
+                ),
+                vTable(listOf("Resolver", "IP", "Answer"), rows,
+                    title = "$rtype $name", ipCol = 1, tones = tones),
+            )
+            return@NativeTool
+        }
+
+        // Single-resolver lookup (the default).
         val server = pr["server"]?.ifBlank { null }
             ?: systemDnsServers().firstOrNull()?.hostAddress
             ?: run { err("no DNS server known: set one explicitly"); return@NativeTool }
         line("; @$server  $rtype  $name")
-        val qname = if (rtype == "PTR") ptrName(name) else name
         val records = runCatching { DnsClient.query(server, qname, rtype) }.getOrElse {
             err("${it.javaClass.simpleName}: ${it.message}"); return@NativeTool
         }
@@ -1732,65 +1782,6 @@ class NativeEngine(private val context: Context) {
         )
     }
 
-    private fun dnsPropagation() = NativeTool(
-        spec = tool("dnsprop", "DNS Propagation", "discovery", "safe",
-            "Query a record across many public resolvers and show where they agree.",
-            doc = "Asks the same DNS question of a dozen public resolvers worldwide (Google, " +
-                "Cloudflare, Quad9, OpenDNS, and more) at once, then shows each resolver's " +
-                "answer and whether they all agree. Useful after a DNS change to see how far " +
-                "it has propagated. Needs internet, no key, no root.",
-            params = listOf(
-                p("name", required = true, help = "Name to resolve.", ph = "example.com"),
-                p("record", "choice", default = "A",
-                    choices = listOf("A", "AAAA", "MX", "NS", "TXT", "CNAME"),
-                    help = "Record type."),
-            )),
-    ) { pr ->
-        val name = pr["name"].orEmpty().trim()
-        if (name.isBlank()) { err("name is required"); return@NativeTool }
-        val rtype = pr["record"]?.ifBlank { "A" } ?: "A"
-        line("; $rtype $name across ${PUBLIC_RESOLVERS.size} resolvers")
-
-        data class Res(val provider: String, val ip: String, val answers: List<String>, val ok: Boolean)
-        val results = coroutineScope {
-            PUBLIC_RESOLVERS.map { (provider, ip) ->
-                async {
-                    val r = runCatching { DnsClient.query(ip, name, rtype) }
-                    Res(provider, ip, r.getOrDefault(emptyList()).sorted(), r.isSuccess)
-                }
-            }.map { it.await() }
-        }
-
-        // Group resolvers by the answer set they returned (ignoring failures).
-        val answered = results.filter { it.ok }
-        val groups = answered.filter { it.answers.isNotEmpty() }
-            .groupBy { it.answers.joinToString(", ") }
-        val consistent = groups.size <= 1
-        val rows = results.map { listOf(it.provider, it.ip,
-            if (!it.ok) "(no response)" else it.answers.joinToString(", ").ifBlank { "(empty)" }) }
-        val tones = results.map {
-            when {
-                !it.ok || it.answers.isEmpty() -> "bad"
-                consistent -> "good"
-                else -> "warn"
-            }
-        }
-        results.forEach { line("${it.provider.padEnd(12)} ${it.ip.padEnd(16)} " +
-            if (it.ok) it.answers.joinToString(", ").ifBlank { "(empty)" } else "(no response)") }
-
-        resultView(
-            if (consistent) "$name: consistent" else "$name: ${groups.size} distinct answers",
-            vStats(
-                vStat("Agreement", if (consistent) "consistent" else "mismatch",
-                    if (consistent) "good" else "warn"),
-                vStat("Resolvers", "${answered.size}/${results.size}"),
-                vStat("Distinct answers", groups.size, if (groups.size > 1) "warn" else "good"),
-            ),
-            vTable(listOf("Resolver", "IP", "Answer"), rows,
-                title = "$rtype $name", ipCol = 1, tones = tones),
-        )
-    }
-
     private fun vulnScan() = NativeTool(
         spec = tool("vulnscan", "Vulnerability Scan", "mapping", "active",
             "Assess a host for exposed services, weak TLS, and risky config (native, no root).",
@@ -2040,7 +2031,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.32.0-native"
+        const val VERSION = "0.33.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 

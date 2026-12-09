@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.foundation.text.KeyboardActions
@@ -129,7 +128,7 @@ private val ADVANCED_CATEGORIES = setOf("packet", "capture", "mitm", "exploit")
 fun displayGroup(tool: Tool): String = when (tool.id) {
     "netinfo", "ping", "discover", "portscan", "traceroute",
     "inventory", "services", "netwatch", "wifi" -> "lan"
-    "dns", "dnsprop", "whois", "email", "asn", "ripe" -> "domains"
+    "dns", "whois", "email", "asn", "ripe" -> "domains"
     "http", "tls", "fingerprint", "vulnscan" -> "web"
     "speedtest", "inetcheck", "outages" -> "internet"
     "wol" -> "utility"
@@ -150,7 +149,6 @@ fun tileLabel(tool: Tool): String = when (tool.id) {
     "bruteforce" -> "Cred Brute"
     "msf" -> "Metasploit"
     "outages" -> "Outages"
-    "dnsprop" -> "Propagation"
     "email" -> "Email Sec"
     "tls" -> "TLS Cert"
     "netwatch" -> "Net Watch"
@@ -197,7 +195,6 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "asn" -> Icons.Filled.Public
     "ripe" -> Icons.Filled.Hub
     "email" -> Icons.Filled.Email
-    "dnsprop" -> Icons.Filled.TravelExplore
     "settings", "version", "update" -> Icons.Filled.Settings
     else -> Icons.Filled.Terminal
 }
