@@ -14,7 +14,9 @@ import com.hi3.nettools.model.StreamEvent
 import com.hi3.nettools.model.Tool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -368,13 +370,16 @@ class NativeEngine(private val context: Context) {
             err(it.message ?: "bad CIDR"); return@NativeTool }
         val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 500
         line("; sweeping ${hosts.size} addresses …")
-        val live = sweep(hosts, timeout)
-        val discRows = ArrayList<List<String>>()
-        live.forEach { ip ->
+        // Stream each host the moment it answers, so the live subnet map fills in as
+        // the sweep runs rather than all at once at the end.
+        val hostNames = HashMap<String, String>()
+        val live = sweepStreaming(hosts, timeout) { ip ->
             val host = runCatching { InetAddress.getByName(ip).canonicalHostName }.getOrDefault(ip)
-            line("$ip\t${if (host != ip) host else ""}")
-            discRows.add(listOf(ip, if (host != ip) host else ""))
+            val name = if (host != ip) host else ""
+            hostNames[ip] = name
+            line("$ip\t$name")
         }
+        val discRows = live.map { ip -> listOf(ip, hostNames[ip] ?: "") }
         val graphNodes = discRows.map { (ip, host) ->
             val last = ip.substringAfterLast('.', ip)
             vNode(host.ifBlank { last }, ip = ip, kind = if (ip.endsWith(".1")) "gateway" else "")
@@ -1275,6 +1280,35 @@ class NativeEngine(private val context: Context) {
         }.mapNotNull { it.await() }.sortedBy { ipKey(it) }
     }
 
+    /** Like [sweep], but invokes [onFound] for each live host the moment it answers,
+     *  so a caller can stream results as the sweep runs. Returns them sorted. */
+    private suspend fun sweepStreaming(
+        ips: List<String>, timeout: Int, onFound: suspend (String) -> Unit,
+    ): List<String> = coroutineScope {
+        val found = java.util.Collections.synchronizedList(ArrayList<String>())
+        val ch = Channel<String>(Channel.UNLIMITED)
+        launch {
+            val sem = Semaphore(128)
+            coroutineScope {
+                ips.forEach { ip ->
+                    launch {
+                        sem.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            val addr = InetAddress.getByName(ip)
+                            val up = runCatching { addr.isReachable(timeout) }.getOrDefault(false) ||
+                                tcpOpen(addr, 80, timeout) || tcpOpen(addr, 443, timeout) ||
+                                tcpOpen(addr, 22, timeout)
+                            if (up) ch.send(ip)
+                        }
+                    }
+                }
+            }
+            ch.close()
+        }
+        for (ip in ch) { found.add(ip); onFound(ip) }
+        found.sortedBy { ipKey(it) }
+    }
+
     private fun tcpOpen(addr: InetAddress, port: Int, timeout: Int): Boolean =
         runCatching {
             Socket().use { it.connect(InetSocketAddress(addr, port), timeout); true }
@@ -2074,7 +2108,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.39.0-native"
+        const val VERSION = "0.40.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 

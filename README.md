@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.40
+
+- ✅ Live-streaming visuals (round 2, visual enhancement #1). The subnet map and the ping
+  latency chart now build up while a scan runs, rather than appearing only at the end. As
+  Network Discovery finds each host, that cell lights up on a live subnet map; as Ping
+  gets each reply, the round-trip line extends. The detail screen parses the streaming
+  console client-side and draws the matching `hostmap`/`latency` block (flagged `live` so
+  it does not re-animate on every update); the final structured result takes over when the
+  run finishes. Native Discovery was changed to stream each host the moment it answers (a
+  channel-backed `sweepStreaming`) instead of emitting them all in a batch. Verified on an
+  emulator: a /24 sweep lit the live grid cell by cell while still running.
+
 ## Status: v0.39
 
 - ✅ Service exposure view (visual enhancement #4). Port Scan and Fingerprint now show a

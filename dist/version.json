@@ -1,7 +1,7 @@
 {
-  "versionCode": 41,
-  "versionName": "0.39.0",
+  "versionCode": 42,
+  "versionName": "0.40.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "e02c8c0dffac40f412d6a680dbe1f265bf897bf618506d1f364bb2034fd26432",
-  "notes": "v0.39.0: service exposure chips (visual kit #4 - kit complete)"
+  "sha256": "8a2c0db881696f25014d2dea7f7977979aa1e3a6d4a81f1c1c329895875c4ad2",
+  "notes": "v0.40.0: live-streaming visuals (round-2 visual kit #1)"
 }

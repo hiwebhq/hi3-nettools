@@ -82,6 +82,7 @@ import com.hi3.nettools.model.Param
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.net.NetworkContext
 import com.hi3.nettools.ui.NettoolsViewModel
+import com.hi3.nettools.model.StreamEvent
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -265,12 +266,75 @@ fun ToolDetailScreen(
             if (resultView != null) {
                 Spacer(Modifier.height(2.dp))
                 ResultView(resultView) { handoffIp = it }
+            } else if (vm.running) {
+                // While a scan runs and before its final result lands, draw a live
+                // visual parsed from the streaming console (grid fills, line extends).
+                val live = remember(vm.console.size, tool.id) {
+                    buildLiveView(vm.console, tool.id, values["cidr"] ?: values["target"] ?: "")
+                }
+                if (live != null) {
+                    Spacer(Modifier.height(2.dp))
+                    ResultView(live) { handoffIp = it }
+                }
             }
         }
         ConsolePanel(vm, consoleExpanded, onToggle = { consoleExpanded = !consoleExpanded }) {
             handoffIp = it
         }
     }
+}
+
+// ---- live visuals -------------------------------------------------------------
+// Parsed from the streaming console so the picture builds up during a run, before
+// the engine's final structured result lands. Returns a one-block view envelope.
+
+private val LIVE_HOST = Regex("""^(\d{1,3}(?:\.\d{1,3}){3})(?:\t(.*))?\s*$""")
+private val LIVE_REPLY = Regex("""seq=(\d+)\s+time=(\d+)""")
+private val LIVE_TIMEOUT = Regex("""request\s+(\d+):\s*timeout""")
+
+private fun buildLiveView(console: List<StreamEvent>, toolId: String, arg: String): JSONObject? {
+    when (toolId) {
+        "discover", "inventory" -> {
+            if (arg.isBlank()) return null
+            val hosts = JSONArray()
+            for (ev in console) {
+                if (ev.type != "line") continue
+                val m = LIVE_HOST.find(ev.text) ?: continue
+                val ip = m.groupValues[1]
+                val host = m.groupValues.getOrNull(2).orEmpty()
+                val o = JSONObject().put("ip", ip)
+                if (host.isNotBlank()) o.put("host", host)
+                if (ip.endsWith(".1")) o.put("kind", "gateway")
+                hosts.put(o)
+            }
+            if (hosts.length() == 0) return null
+            val block = JSONObject().put("kind", "hostmap").put("cidr", arg)
+                .put("hosts", hosts).put("title", "Subnet map (live)").put("live", true)
+            return JSONObject().put("blocks", JSONArray().put(block))
+        }
+        "ping" -> {
+            var maxSeq = 0
+            val rtt = HashMap<Int, Double>()
+            for (ev in console) {
+                if (ev.type != "line") continue
+                LIVE_REPLY.find(ev.text)?.let {
+                    val s = it.groupValues[1].toInt()
+                    rtt[s] = it.groupValues[2].toDouble(); if (s > maxSeq) maxSeq = s
+                }
+                LIVE_TIMEOUT.find(ev.text)?.let {
+                    val s = it.groupValues[1].toInt()
+                    if (!rtt.containsKey(s)) rtt[s] = -1.0; if (s > maxSeq) maxSeq = s
+                }
+            }
+            if (maxSeq == 0) return null
+            val samples = JSONArray()
+            for (i in 1..maxSeq) samples.put(rtt[i] ?: -1.0)
+            val block = JSONObject().put("kind", "latency")
+                .put("title", "Round-trip (ms) · live").put("samples", samples).put("live", true)
+            return JSONObject().put("blocks", JSONArray().put(block))
+        }
+    }
+    return null
 }
 
 @Composable

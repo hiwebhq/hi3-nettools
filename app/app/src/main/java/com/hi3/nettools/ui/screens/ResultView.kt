@@ -409,10 +409,12 @@ private fun HostMapBlock(b: JSONObject, onIp: (String) -> Unit) {
     }
     val rows = ceil(cells.size / cols.toFloat()).toInt()
 
-    // One sweep-in reveal on first show, cell by cell.
-    val reveal = remember(hostsArr.toString()) { Animatable(0f) }
+    // One sweep-in reveal on first show, cell by cell. In live mode the grid updates
+    // as hosts stream in, so the per-cell sweep is skipped (new cells just appear).
+    val live = b.optBoolean("live")
+    val reveal = remember(hostsArr.toString()) { Animatable(if (live) 1f else 0f) }
     LaunchedEffect(hostsArr.toString()) {
-        reveal.animateTo(1f, tween(durationMillis = 650))
+        if (!live) reveal.animateTo(1f, tween(durationMillis = 650))
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -628,8 +630,11 @@ private fun LatencyBlock(b: JSONObject) {
     val lossColor = MaterialTheme.colorScheme.error
     val guideColor = MaterialTheme.colorScheme.outline
 
-    val reveal = remember(arr.toString()) { Animatable(0f) }
-    LaunchedEffect(arr.toString()) { reveal.animateTo(1f, tween(700)) }
+    // In live mode the series grows with each reply, so draw the full line each time
+    // (no left-to-right sweep that would restart on every new sample).
+    val live = b.optBoolean("live")
+    val reveal = remember(arr.toString()) { Animatable(if (live) 1f else 0f) }
+    LaunchedEffect(arr.toString()) { if (!live) reveal.animateTo(1f, tween(700)) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, color = lineColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
