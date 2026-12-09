@@ -7,7 +7,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
 from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
-from ..view import spark, stat, stats, view
+from ..view import latency, stat, stats, view
 
 _RTT_RE = re.compile(r"time[=<]\s*([\d.]+)\s*ms", re.IGNORECASE)
 _LOSS_RE = re.compile(r"([\d.]+)%\s*(?:packet )?loss", re.IGNORECASE)
@@ -72,8 +72,11 @@ class Ping(NetTool):
                 stat("Avg RTT", f"{avg:.1f} ms" if rtts else "-"),
             )]
             if rtts:
-                blocks.append(spark(
+                jit = (sum(abs(b - a) for a, b in zip(rtts, rtts[1:])) / (len(rtts) - 1)
+                       if len(rtts) > 1 else 0.0)
+                blocks.append(latency(
                     "Round-trip (ms)", rtts,
-                    caption=f"min {min(rtts):.1f} · avg {avg:.1f} · max {max(rtts):.1f} ms"))
+                    caption=f"min {min(rtts):.1f} · avg {avg:.1f} · max {max(rtts):.1f} "
+                            f"· jitter {jit:.1f} ms"))
             yield Event.result({"rtts": rtts, "loss": loss_val, "view": view(*blocks)},
                                text=f"{loss_val:.0f}% loss")

@@ -1,7 +1,7 @@
 {
-  "versionCode": 39,
-  "versionName": "0.37.0",
+  "versionCode": 40,
+  "versionName": "0.38.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "45f67072299d3dc197233bef0597b4b5fe99cfc7be249f70f0e9d44545bfc230",
-  "notes": "v0.37.0: security posture dashboard (visual kit #2) - severity donut, risk gauge, TLS expiry gauge"
+  "sha256": "890befeb68aed6650de402ba79a584bd6642938cfc969d43d8d141980d4b13f5",
+  "notes": "v0.38.0: latency chart for ping (visual kit #3)"
 }

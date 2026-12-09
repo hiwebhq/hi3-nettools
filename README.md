@@ -314,6 +314,16 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.38
+
+- ✅ Latency chart (visual enhancement #3). Ping's flat sparkline is now a `latency`
+  chart: round-trip time per probe drawn as a filled line with point markers, a dashed
+  average guide, and dropped probes as red ticks along the baseline. The caption adds
+  jitter (mean change between replies) alongside min/avg/max. The line draws in left to
+  right on first show. Both engines emit it (native marks each timeout in the series so
+  losses show as ticks; the Python ping draws the reply series). Verified on an emulator:
+  a 14-probe ping drew the filled line, point dots, average guide, and jitter caption.
+
 ## Status: v0.37
 
 - ✅ Security posture dashboard (visual enhancement #2). Two new shared chart blocks:

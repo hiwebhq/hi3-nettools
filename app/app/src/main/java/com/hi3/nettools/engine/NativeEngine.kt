@@ -198,22 +198,26 @@ class NativeEngine(private val context: Context) {
         line("PING $target (${addr.hostAddress})")
         var ok = 0; var totalMs = 0L
         val rtts = ArrayList<Double>()
+        val series = ArrayList<Double>()   // per-probe RTT, or -1.0 for a timeout
         var best = Long.MAX_VALUE; var worst = 0L
         for (i in 1..count) {
             currentCoroutineContext().ensureActive()
             var reachable = false
             val ms = measureTimeMillis { reachable = runCatching { addr.isReachable(2000) }.getOrDefault(false) }
             if (reachable) {
-                ok++; totalMs += ms; rtts.add(ms.toDouble())
+                ok++; totalMs += ms; rtts.add(ms.toDouble()); series.add(ms.toDouble())
                 if (ms < best) best = ms; if (ms > worst) worst = ms
                 line("reply from ${addr.hostAddress}: seq=$i time=${ms}ms")
-            } else line("request $i: timeout")
+            } else { series.add(-1.0); line("request $i: timeout") }
         }
         val loss = ((count - ok) * 100.0 / count)
         line("--- $target statistics ---")
         line("$count sent, $ok received, ${"%.0f".format(loss)}% loss" +
             if (ok > 0) ", avg ${totalMs / ok}ms" else "")
         val avg = if (ok > 0) totalMs / ok else 0
+        // Jitter: mean absolute difference between consecutive replies.
+        val jitter = if (rtts.size > 1)
+            rtts.zipWithNext { a, b -> kotlin.math.abs(b - a) }.average() else 0.0
         val lossTone = if (loss <= 0.0) "good" else if (loss < 50.0) "warn" else "bad"
         val blocks = ArrayList<JSONObject>()
         blocks.add(vStats(
@@ -221,8 +225,9 @@ class NativeEngine(private val context: Context) {
             vStat("Loss", "${"%.0f".format(loss)}%", lossTone),
             vStat("Avg RTT", if (ok > 0) "$avg ms" else "-"),
         ))
-        if (rtts.isNotEmpty()) blocks.add(vSpark("Round-trip (ms)", rtts,
-            caption = "min ${best} · avg ${avg} · max ${worst} ms"))
+        if (series.isNotEmpty()) blocks.add(vLatency("Round-trip (ms)", series,
+            caption = "min $best · avg $avg · max $worst · jitter ${"%.0f".format(jitter)} ms" +
+                if (ok < count) " · loss ${count - ok}/$count" else ""))
         resultView("$ok/$count replied", *blocks.toTypedArray())
     }
 
@@ -2060,7 +2065,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.37.0-native"
+        const val VERSION = "0.38.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2162,6 +2167,11 @@ private fun vHost(ip: String, name: String = "", ports: Int = 0, kind: String = 
 private fun vHostMap(cidr: String, hosts: List<JSONObject>, title: String = ""): JSONObject =
     JSONObject().put("kind", "hostmap").put("cidr", cidr).put("hosts", JSONArray(hosts))
         .apply { if (title.isNotEmpty()) put("title", title) }
+
+/** A latency chart block: round-trip times per probe (-1 marks a dropped probe). */
+private fun vLatency(title: String, samples: List<Double>, caption: String = ""): JSONObject =
+    JSONObject().put("kind", "latency").put("samples", JSONArray(samples)).put("title", title)
+        .apply { if (caption.isNotEmpty()) put("caption", caption) }
 
 /** One slice of a [vDonut]: a label, a count, and a tone for its color. */
 private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =

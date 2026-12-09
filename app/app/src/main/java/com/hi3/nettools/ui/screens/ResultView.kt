@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -76,6 +78,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "hostmap" -> HostMapBlock(b, onIp)
                 "donut" -> DonutBlock(b)
                 "gauge" -> GaugeBlock(b)
+                "latency" -> LatencyBlock(b)
             }
         }
     }
@@ -595,6 +598,88 @@ private fun GaugeBlock(b: JSONObject) {
                     Text(caption, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
+    }
+}
+
+/**
+ * A latency chart: round-trip time per probe as a filled line, an average guide,
+ * and dropped probes as red ticks along the baseline. Samples of -1 mean a loss.
+ * The line draws in left to right on first show.
+ */
+@Composable
+private fun LatencyBlock(b: JSONObject) {
+    val title = b.optString("title").ifBlank { "Round-trip (ms)" }
+    val caption = b.optString("caption")
+    val arr = b.optJSONArray("samples") ?: JSONArray()
+    val samples = (0 until arr.length()).map { arr.optDouble(it, -1.0) }
+    val valid = samples.filter { it >= 0 }
+    if (valid.isEmpty()) return
+
+    val maxV = (valid.max() * 1.15).coerceAtLeast(1.0)
+    val avg = valid.average()
+    val lineColor = MaterialTheme.colorScheme.primary
+    val fillColor = lineColor.copy(alpha = 0.18f)
+    val lossColor = MaterialTheme.colorScheme.error
+    val guideColor = MaterialTheme.colorScheme.outline
+
+    val reveal = remember(arr.toString()) { Animatable(0f) }
+    LaunchedEffect(arr.toString()) { reveal.animateTo(1f, tween(700)) }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = lineColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Canvas(Modifier.fillMaxWidth().height(130.dp).padding(14.dp)) {
+                val w = size.width
+                val h = size.height
+                val n = samples.size
+                fun xAt(i: Int) = if (n <= 1) 0f else w * i / (n - 1)
+                fun yAt(v: Double) = (h - (v / maxV).toFloat() * h).coerceIn(0f, h)
+
+                // Average guide line (dashed).
+                val avgY = yAt(avg)
+                drawLine(guideColor, Offset(0f, avgY), Offset(w, avgY), strokeWidth = 1.5f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+
+                // Reveal cutoff for the draw-in.
+                val shown = (reveal.value * n).toInt().coerceIn(0, n)
+
+                // Area + line through the valid points, broken at losses.
+                val area = Path()
+                val line = Path()
+                var started = false
+                var firstX = 0f; var lastX = 0f
+                for (i in 0 until shown) {
+                    val v = samples[i]
+                    if (v < 0) { started = false; continue }
+                    val x = xAt(i); val y = yAt(v)
+                    if (!started) {
+                        line.moveTo(x, y); area.moveTo(x, h); area.lineTo(x, y)
+                        started = true; firstX = x
+                    } else {
+                        line.lineTo(x, y); area.lineTo(x, y)
+                    }
+                    lastX = x
+                }
+                if (lastX > firstX) {
+                    area.lineTo(lastX, h); area.close()
+                    drawPath(area, fillColor)
+                }
+                drawPath(line, lineColor, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+
+                // Points and loss ticks.
+                for (i in 0 until shown) {
+                    val v = samples[i]
+                    val x = xAt(i)
+                    if (v < 0) {
+                        drawLine(lossColor, Offset(x, h), Offset(x, h * 0.72f), strokeWidth = 3f)
+                    } else {
+                        drawCircle(lineColor, 3.5f, Offset(x, yAt(v)))
+                    }
+                }
+            }
+        }
+        if (caption.isNotBlank())
+            Text(caption, color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
     }
 }
 

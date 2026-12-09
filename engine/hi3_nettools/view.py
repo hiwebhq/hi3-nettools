@@ -122,6 +122,15 @@ def host_map(cidr: str, hosts: list[dict], title: str = "") -> dict:
     return d
 
 
+def latency(title: str, samples: list[float], caption: str = "") -> dict:
+    """A latency chart: round-trip time per probe as a filled line with an average
+    guide. A sample of -1 marks a dropped probe (drawn as a red tick)."""
+    d: dict[str, Any] = {"kind": "latency", "title": title, "samples": samples}
+    if caption:
+        d["caption"] = caption
+    return d
+
+
 def seg(label: str, value: int, tone: str = "") -> dict:
     """One slice of a :func:`donut`: a label, a count, and a tone for its color."""
     d: dict[str, Any] = {"label": label, "value": value}
