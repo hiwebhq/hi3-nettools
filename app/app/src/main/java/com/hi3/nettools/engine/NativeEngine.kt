@@ -68,6 +68,7 @@ class NativeEngine(private val context: Context) {
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
         add(asnLookup()); add(ripeLookingGlass())
+        add(emailSecurity()); add(dnsPropagation())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
         add(netwatch()); add(wifi())
         add(assess()); add(vulnScan())
@@ -1644,6 +1645,152 @@ class NativeEngine(private val context: Context) {
         resultView("$prefix, ${rows.size} peers", *blocks.toTypedArray())
     }
 
+    private fun emailSecurity() = NativeTool(
+        spec = tool("email", "Email Security", "discovery", "safe",
+            "Check a domain's MX, SPF, and DMARC records for mail-security gaps.",
+            doc = "Reads a domain's mail DNS and rates its anti-spoofing posture: the MX " +
+                "hosts that receive its mail, the SPF record (TXT on the domain) and how " +
+                "strict its 'all' rule is, and the DMARC record (TXT on _dmarc.<domain>) " +
+                "and its policy. Each check is flagged pass, weak, or fail. Uses the " +
+                "built-in DNS client, so it works against a private resolver too. No root.",
+            params = listOf(
+                p("domain", required = true, help = "Domain to check.", ph = "example.com"),
+                p("resolver", help = "DNS resolver (default: 8.8.8.8).", ph = "8.8.8.8"),
+            )),
+    ) { pr ->
+        val domain = pr["domain"].orEmpty().trim().trim('.').lowercase()
+        if (domain.isBlank()) { err("domain is required"); return@NativeTool }
+        val resolver = pr["resolver"]?.ifBlank { null } ?: "8.8.8.8"
+        fun q(name: String, type: String) =
+            runCatching { DnsClient.query(resolver, name, type) }.getOrDefault(emptyList())
+
+        line("; email security for $domain via $resolver")
+
+        // MX
+        val mx = q(domain, "MX").sortedBy { it.substringBefore(" ").toIntOrNull() ?: 999 }
+        mx.forEach { line("MX    $it") }
+        val mxTone = if (mx.isNotEmpty()) "good" else "bad"
+        val mxResult = if (mx.isNotEmpty()) "${mx.size} host(s)" else "none (cannot receive mail)"
+
+        // SPF: a TXT record on the domain beginning v=spf1
+        val txt = q(domain, "TXT")
+        val spf = txt.firstOrNull { it.trim().startsWith("v=spf1", ignoreCase = true) }?.trim()
+        val spfAll = spf?.let { Regex("([-~?+])all\\b").find(it)?.groupValues?.get(1) }
+        val (spfTone, spfResult) = when {
+            spf == null -> "bad" to "no SPF record"
+            spfAll == "-" -> "good" to "present, strict (-all)"
+            spfAll == "~" -> "warn" to "present, softfail (~all)"
+            spfAll == "?" -> "warn" to "present, neutral (?all)"
+            spfAll == "+" -> "bad" to "present, allows all (+all)"
+            else -> "warn" to "present, no 'all' rule"
+        }
+        if (spf != null) line("SPF   $spf")
+
+        // DMARC: a TXT record on _dmarc.<domain> beginning v=DMARC1
+        val dmarcTxt = q("_dmarc.$domain", "TXT")
+        val dmarc = dmarcTxt.firstOrNull { it.trim().startsWith("v=DMARC1", ignoreCase = true) }?.trim()
+        val policy = dmarc?.let {
+            Regex("\\bp\\s*=\\s*(none|quarantine|reject)", RegexOption.IGNORE_CASE)
+                .find(it)?.groupValues?.get(1)?.lowercase()
+        }
+        val pct = dmarc?.let { Regex("\\bpct\\s*=\\s*(\\d+)").find(it)?.groupValues?.get(1) }
+        val (dmarcTone, dmarcResult) = when {
+            dmarc == null -> "bad" to "no DMARC record"
+            policy == "reject" -> "good" to "policy reject" + (pct?.let { " (pct=$it)" } ?: "")
+            policy == "quarantine" -> "warn" to "policy quarantine" + (pct?.let { " (pct=$it)" } ?: "")
+            policy == "none" -> "warn" to "policy none (monitor only)"
+            else -> "warn" to "present, no policy"
+        }
+        if (dmarc != null) line("DMARC $dmarc")
+
+        val checks = listOf(
+            Triple("MX", mxResult, mxTone),
+            Triple("SPF", spfResult, spfTone),
+            Triple("DMARC", dmarcResult, dmarcTone),
+        )
+        val fails = checks.count { it.third == "bad" }
+        val warns = checks.count { it.third == "warn" }
+        val grade = when {
+            fails > 0 -> "at risk"
+            warns > 0 -> "partial"
+            else -> "protected"
+        }
+        val gradeTone = when { fails > 0 -> "bad"; warns > 0 -> "warn"; else -> "good" }
+        resultView("$domain: $grade",
+            vStats(
+                vStat("Posture", grade, gradeTone),
+                vStat("MX hosts", mx.size, mxTone),
+                vStat("Issues", fails + warns, if (fails > 0) "bad" else if (warns > 0) "warn" else "good"),
+            ),
+            vTable(listOf("Check", "Result"), checks.map { listOf(it.first, it.second) },
+                title = "Mail security checks", tones = checks.map { it.third }),
+            vCard(domain, buildList {
+                add(vField("MX", if (mx.isEmpty()) "none" else mx.joinToString("; ")))
+                add(vField("SPF", spf ?: "not found"))
+                add(vField("DMARC", dmarc ?: "not found"))
+            }),
+        )
+    }
+
+    private fun dnsPropagation() = NativeTool(
+        spec = tool("dnsprop", "DNS Propagation", "discovery", "safe",
+            "Query a record across many public resolvers and show where they agree.",
+            doc = "Asks the same DNS question of a dozen public resolvers worldwide (Google, " +
+                "Cloudflare, Quad9, OpenDNS, and more) at once, then shows each resolver's " +
+                "answer and whether they all agree. Useful after a DNS change to see how far " +
+                "it has propagated. Needs internet, no key, no root.",
+            params = listOf(
+                p("name", required = true, help = "Name to resolve.", ph = "example.com"),
+                p("record", "choice", default = "A",
+                    choices = listOf("A", "AAAA", "MX", "NS", "TXT", "CNAME"),
+                    help = "Record type."),
+            )),
+    ) { pr ->
+        val name = pr["name"].orEmpty().trim()
+        if (name.isBlank()) { err("name is required"); return@NativeTool }
+        val rtype = pr["record"]?.ifBlank { "A" } ?: "A"
+        line("; $rtype $name across ${PUBLIC_RESOLVERS.size} resolvers")
+
+        data class Res(val provider: String, val ip: String, val answers: List<String>, val ok: Boolean)
+        val results = coroutineScope {
+            PUBLIC_RESOLVERS.map { (provider, ip) ->
+                async {
+                    val r = runCatching { DnsClient.query(ip, name, rtype) }
+                    Res(provider, ip, r.getOrDefault(emptyList()).sorted(), r.isSuccess)
+                }
+            }.map { it.await() }
+        }
+
+        // Group resolvers by the answer set they returned (ignoring failures).
+        val answered = results.filter { it.ok }
+        val groups = answered.filter { it.answers.isNotEmpty() }
+            .groupBy { it.answers.joinToString(", ") }
+        val consistent = groups.size <= 1
+        val rows = results.map { listOf(it.provider, it.ip,
+            if (!it.ok) "(no response)" else it.answers.joinToString(", ").ifBlank { "(empty)" }) }
+        val tones = results.map {
+            when {
+                !it.ok || it.answers.isEmpty() -> "bad"
+                consistent -> "good"
+                else -> "warn"
+            }
+        }
+        results.forEach { line("${it.provider.padEnd(12)} ${it.ip.padEnd(16)} " +
+            if (it.ok) it.answers.joinToString(", ").ifBlank { "(empty)" } else "(no response)") }
+
+        resultView(
+            if (consistent) "$name: consistent" else "$name: ${groups.size} distinct answers",
+            vStats(
+                vStat("Agreement", if (consistent) "consistent" else "mismatch",
+                    if (consistent) "good" else "warn"),
+                vStat("Resolvers", "${answered.size}/${results.size}"),
+                vStat("Distinct answers", groups.size, if (groups.size > 1) "warn" else "good"),
+            ),
+            vTable(listOf("Resolver", "IP", "Answer"), rows,
+                title = "$rtype $name", ipCol = 1, tones = tones),
+        )
+    }
+
     private fun vulnScan() = NativeTool(
         spec = tool("vulnscan", "Vulnerability Scan", "mapping", "active",
             "Assess a host for exposed services, weak TLS, and risky config (native, no root).",
@@ -1893,7 +2040,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.30.0-native"
+        const val VERSION = "0.31.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2368,6 +2515,22 @@ private fun isIpv4(s: String): Boolean =
     Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(s) &&
         s.split(".").all { (it.toIntOrNull() ?: 999) in 0..255 }
 
+/** Public DNS resolvers queried by the DNS Propagation tool (provider, IP). */
+private val PUBLIC_RESOLVERS: List<Pair<String, String>> = listOf(
+    "Google" to "8.8.8.8",
+    "Google 2" to "8.8.4.4",
+    "Cloudflare" to "1.1.1.1",
+    "Cloudflare 2" to "1.0.0.1",
+    "Quad9" to "9.9.9.9",
+    "OpenDNS" to "208.67.222.222",
+    "Level3" to "4.2.2.2",
+    "Verisign" to "64.6.64.6",
+    "DNS.WATCH" to "84.200.69.80",
+    "Comodo" to "8.26.56.26",
+    "AdGuard" to "94.140.14.14",
+    "Yandex" to "77.88.8.8",
+)
+
 /** One RIPEstat data call, e.g. prefix-overview / looking-glass / as-overview. */
 private fun ripeStat(call: String, resource: String): org.json.JSONObject? = runCatching {
     val url = "https://stat.ripe.net/data/$call/data.json?resource=" +
@@ -2438,7 +2601,7 @@ private object DnsClient {
             sock.soTimeout = 4000
             val dst = InetAddress.getByName(server)
             sock.send(DatagramPacket(query, query.size, dst, 53))
-            val buf = ByteArray(2048)
+            val buf = ByteArray(4096)
             val resp = DatagramPacket(buf, buf.size)
             sock.receive(resp)
             val records = parse(buf, resp.length, qtype)
@@ -2460,11 +2623,19 @@ private object DnsClient {
     private fun buildQuery(id: Int, name: String, qtype: Int): ByteArray {
         val out = ArrayList<Byte>()
         fun u16(v: Int) { out.add((v ushr 8).toByte()); out.add(v.toByte()) }
-        u16(id); u16(0x0100); u16(1); u16(0); u16(0); u16(0)
+        // Header: 1 question, 0 answers/authority, 1 additional (the EDNS0 OPT below).
+        u16(id); u16(0x0100); u16(1); u16(0); u16(0); u16(1)
         for (label in name.trim('.').split(".")) {
             out.add(label.length.toByte()); label.forEach { out.add(it.code.toByte()) }
         }
         out.add(0); u16(qtype); u16(1)
+        // EDNS0 OPT record: advertise a 4096-byte UDP buffer so large answers
+        // (e.g. a domain's full TXT/SPF set) come back without truncation.
+        out.add(0)            // root name
+        u16(41)               // TYPE = OPT
+        u16(4096)             // CLASS = requestor UDP payload size
+        u16(0); u16(0)        // TTL (extended rcode, version, flags) = 0
+        u16(0)                // RDLEN = 0
         return out.toByteArray()
     }
 

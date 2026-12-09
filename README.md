@@ -109,6 +109,8 @@ navigation, the CLI, and the help system.
 - `portscan`: TCP/UDP port scan of a host or range (nmap)
 - `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
 - `wol`: wake a host with a Wake-on-LAN magic packet
+- `email`: a domain's mail-security posture from its MX, SPF, and DMARC records
+- `dnsprop`: query one record across a dozen public resolvers and show where they agree
 - `speedtest`: measure internet latency, download, and upload (Cloudflare endpoints)
 - `inetcheck`: connectivity, public IP, ISP/ASN, and latency to major resolvers
 - `outages`: recent internet outages worldwide, by country, region, or network (IODA)
@@ -206,7 +208,8 @@ standalone, without root:
 > connect) · `discover` (subnet sweep) · `traceroute`\* · `fingerprint` (service
 > banners) · `vulnscan` (native assessment) · `inventory`* · `services` (mDNS + SSDP) · `netwatch` · `wifi`\* ·
 > `speedtest` · `inetcheck` · `outages`† · `http` · `tls` · `whois` · `wol` ·
-> `asn` (ASN/BGP)† · `ripe` (RIS looking glass)† ·
+> `asn` (ASN/BGP)† · `ripe` (RIS looking glass)† · `email` (SPF/DMARC/MX) ·
+> `dnsprop` (propagation across resolvers)† ·
 > `forge` (TCP/UDP connect probe)‡ · `bruteforce` (SSH/FTP/HTTP Basic)‡ ·
 > `msf` (Metasploit RPC)‡ · `capture` (DNS, via a local VpnService) ·
 > `ssh` (interactive terminal)
@@ -313,6 +316,19 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.31
+
+- ✅ Email security (`email`): rates a domain's anti-spoofing posture from its MX, SPF
+  (TXT), and DMARC (`_dmarc.<domain>` TXT) records, flagging each pass, weak, or fail.
+  Native, no root. Verified on an emulator against google.com (MX smtp.google.com, SPF
+  softfail `~all`, DMARC `p=reject`, posture "partial")
+- ✅ DNS propagation (`dnsprop`): queries one record across a dozen public resolvers
+  (Google, Cloudflare, Quad9, OpenDNS, and more) in parallel and shows whether they agree.
+  Verified against example.com (11 resolvers agreed, Yandex returned different CDN IPs,
+  correctly flagged as a mismatch)
+- ✅ DNS client now sends an EDNS0 OPT record (4096-byte buffer), so large TXT/SPF answers
+  no longer truncate. This also improves the `dns` lookup tool
+
 ## Status: v0.30
 
 - ✅ ASN / BGP lookup (`asn`): maps an IP or domain to its origin ASN, AS name, covering
@@ -385,7 +401,7 @@ tool's `ToolSpec`):
 - ✅ Usability: CIDR/host fields offer one-tap fills from the device's current
   network (this subnet, gateway, my IP); the SSH terminal saves sessions for
   one-tap reconnect; tool output is selectable
-- ✅ Two engine modes switched in Settings: Standalone (27 modules running natively
+- ✅ Two engine modes switched in Settings: Standalone (29 modules running natively
   on-device, no server, no root, fully offline) and Network engine (all 31 modules
   via the API), plus in-app over-the-air updates from GitHub
 - ✅ Standalone native engine: netinfo, ping, dns (built-in resolver), portscan,

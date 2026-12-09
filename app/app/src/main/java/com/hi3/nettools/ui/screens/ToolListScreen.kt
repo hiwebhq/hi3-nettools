@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Visibility
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.foundation.text.KeyboardActions
@@ -148,6 +150,8 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "bruteforce" -> Icons.Filled.VpnKey
     "asn" -> Icons.Filled.Public
     "ripe" -> Icons.Filled.Hub
+    "email" -> Icons.Filled.Email
+    "dnsprop" -> Icons.Filled.TravelExplore
     "settings", "version", "update" -> Icons.Filled.Settings
     else -> Icons.Filled.Terminal
 }

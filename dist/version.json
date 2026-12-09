@@ -1,7 +1,7 @@
 {
-  "versionCode": 32,
-  "versionName": "0.30.0",
+  "versionCode": 33,
+  "versionName": "0.31.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "b0b93cf1209ab44a609e852d5cba41d92ac920fefc3c5c8a0caafac952594454",
-  "notes": "ASN/BGP lookup + RIPE looking glass"
+  "sha256": "2e8ba79444d86661af2d0d19d39a3aba000a9541b71d2f63fa83d584f20bb6c1",
+  "notes": "v0.31.0: email security (SPF/DMARC/MX) + DNS propagation"
 }
