@@ -1,7 +1,7 @@
 {
-  "versionCode": 37,
-  "versionName": "0.35.0",
+  "versionCode": 38,
+  "versionName": "0.36.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "4fd327b02f14cd294202b4c1a1e3f76d8b139aae611ffd97fbeba3e510273685",
-  "notes": "v0.35.0: structured results in history, quick-fill target chips"
+  "sha256": "d7f6afbe12751a7ce81ef718170f8fc57bfa8afc08d71781dc25ae1672cd067e",
+  "notes": "v0.36.0: live subnet map for discovery (visual kit #1)"
 }

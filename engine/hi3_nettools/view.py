@@ -97,5 +97,30 @@ def graph(center: dict, nodes: list[dict], title: str = "") -> dict:
     return d
 
 
+def host(ip: str, name: str = "", ports: int = 0, kind: str = "") -> dict:
+    """One host cell for a :func:`host_map`: ip, optional name, open-port count, kind."""
+    d: dict[str, Any] = {"ip": ip}
+    if name:
+        d["host"] = name
+    if ports:
+        d["ports"] = ports
+    if kind:
+        d["kind"] = kind
+    return d
+
+
+def host_map(cidr: str, hosts: list[dict], title: str = "") -> dict:
+    """A subnet map: every address slot in ``cidr``, lit by the hosts found.
+    Each entry of ``hosts`` is built with :func:`host`."""
+    d: dict[str, Any] = {
+        "kind": "hostmap",
+        "cidr": cidr,
+        "hosts": [h for h in hosts if h],
+    }
+    if title:
+        d["title"] = title
+    return d
+
+
 def view(*blocks: dict) -> dict:
     return {"blocks": [b for b in blocks if b]}

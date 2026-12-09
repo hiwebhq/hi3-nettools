@@ -6,7 +6,16 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
 from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
-from ..view import graph, node, stat, stats, table, view
+from ..view import graph, host, host_map, node, stat, stats, table, view
+
+
+def _map_block(cidr: str, rows: list[list[str]]) -> dict:
+    """A subnet map: the whole address range, each live host a lit cell."""
+    hosts = [
+        host(ip, name=name, kind="gateway" if ip.endswith(".1") else "")
+        for ip, name in rows
+    ]
+    return host_map(cidr, hosts, title="Subnet map")
 
 
 def _graph_block(cidr: str, rows: list[list[str]]) -> dict:
@@ -71,6 +80,7 @@ class Discover(NetTool):
                 {"hosts": rows,
                  "view": view(
                      stats(stat("Hosts up", len(rows))),
+                     _map_block(cidr, rows),
                      _graph_block(cidr, rows),
                      table(["IP", "Hostname"], rows, title="Live hosts", ip_col=0),
                  )},

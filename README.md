@@ -314,6 +314,17 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.36
+
+- ✅ Live subnet map (visual enhancement #1). Network Discovery now draws the whole
+  address range as a grid of cells, one per slot, lit by what the sweep found: blue for
+  a live host, amber for the likely gateway, dim for a quiet slot. A /24 and smaller shows
+  all 254 slots, so density reads at a glance; a larger range packs only the hosts found.
+  Cells reveal with a brief sweep-in, and tapping a lit cell opens that IP elsewhere. Built
+  as a shared `hostmap` block in the renderer (both engines emit it), so other tools can
+  reuse it. Verified on an emulator: a real sweep of a /24 drew the grid with the live
+  hosts lit and the cell handoff working.
+
 ## Status: v0.35
 
 - ✅ Structured results in history. A reopened run now shows the same tables, stat

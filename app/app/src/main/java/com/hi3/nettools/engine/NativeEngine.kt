@@ -367,8 +367,12 @@ class NativeEngine(private val context: Context) {
             val last = ip.substringAfterLast('.', ip)
             vNode(host.ifBlank { last }, ip = ip, kind = if (ip.endsWith(".1")) "gateway" else "")
         }
+        val mapHosts = discRows.map { (ip, host) ->
+            vHost(ip, name = host, kind = if (ip.endsWith(".1")) "gateway" else "")
+        }
         resultView("${live.size} host(s) up",
             vStats(vStat("Hosts up", live.size), vStat("Scanned", hosts.size)),
+            vHostMap(cidr, mapHosts, title = "Subnet map"),
             vGraph(vNode(cidr), graphNodes, title = "Topology"),
             vTable(listOf("IP", "Hostname"), discRows, title = "Live hosts", ipCol = 0),
         )
@@ -2031,7 +2035,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.35.0-native"
+        const val VERSION = "0.36.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2118,6 +2122,20 @@ private fun vNode(label: String, ip: String = "", kind: String = ""): JSONObject
 
 private fun vGraph(center: JSONObject, nodes: List<JSONObject>, title: String = ""): JSONObject =
     JSONObject().put("kind", "graph").put("center", center).put("nodes", JSONArray(nodes))
+        .apply { if (title.isNotEmpty()) put("title", title) }
+
+/** One host cell in a subnet map: ip, optional name, open-port count, kind. */
+private fun vHost(ip: String, name: String = "", ports: Int = 0, kind: String = ""): JSONObject =
+    JSONObject().put("ip", ip)
+        .apply {
+            if (name.isNotEmpty()) put("host", name)
+            if (ports > 0) put("ports", ports)
+            if (kind.isNotEmpty()) put("kind", kind)
+        }
+
+/** A subnet map block: every address slot in [cidr], lit by the hosts found. */
+private fun vHostMap(cidr: String, hosts: List<JSONObject>, title: String = ""): JSONObject =
+    JSONObject().put("kind", "hostmap").put("cidr", cidr).put("hosts", JSONArray(hosts))
         .apply { if (title.isNotEmpty()) put("title", title) }
 
 private fun vView(vararg blocks: JSONObject): JSONObject =

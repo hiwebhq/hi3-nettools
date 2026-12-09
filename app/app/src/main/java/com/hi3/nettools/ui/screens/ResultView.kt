@@ -1,7 +1,10 @@
 package com.hi3.nettools.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +17,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -64,6 +73,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "card" -> CardBlock(b)
                 "spark" -> SparkBlock(b)
                 "graph" -> GraphBlock(b, onIp)
+                "hostmap" -> HostMapBlock(b, onIp)
             }
         }
     }
@@ -342,6 +352,152 @@ private fun GraphBlock(b: JSONObject, onIp: (String) -> Unit) {
             Text("Amber marks the likely gateway (.1). Tap a node to open it elsewhere.",
                 color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
     }
+}
+
+/**
+ * A subnet map: every address slot in the range as a cell, lit by what the scan
+ * found. A /24 (and smaller) shows all 254 slots so density reads at a glance;
+ * larger ranges pack only the hosts found. Cells reveal with a brief sweep-in.
+ * Colors: blue = alive, cyan = has open ports, amber = likely gateway, dim = quiet.
+ * Tap a lit cell to open its IP elsewhere.
+ */
+@Composable
+private fun HostMapBlock(b: JSONObject, onIp: (String) -> Unit) {
+    val title = b.optString("title").ifBlank { "Subnet map" }
+    val cidr = b.optString("cidr")
+    val hostsArr = b.optJSONArray("hosts") ?: JSONArray()
+    val hosts = (0 until hostsArr.length()).mapNotNull { hostsArr.optJSONObject(it) }
+    if (hosts.isEmpty()) return
+
+    val aliveColor = MaterialTheme.colorScheme.primary
+    val portColor = Color(0xFF26C6DA)
+    val gwColor = Color(0xFFFFB300)
+    val emptyColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val labelColor = MaterialTheme.colorScheme.onSurface
+
+    // Build the cell list. Full-slot mode draws the whole usable range (empty slots
+    // included); dense mode (big or unparsable range) draws only the hosts found.
+    val cidrNet = remember(cidr) { parseCidr(cidr) }
+    val byIp = remember(hostsArr.toString()) { hosts.associateBy { ipToInt(it.optString("ip")) } }
+    data class Cell(val host: JSONObject?)
+    val fullMode = cidrNet != null && cidrNet.prefix in 23..30
+    val cells: List<Cell> = remember(hostsArr.toString(), cidr) {
+        if (fullMode && cidrNet != null) {
+            val usable = (1 shl (32 - cidrNet.prefix)) - 2
+            (0 until usable).map { i -> Cell(byIp[cidrNet.network + 1 + i]) }
+        } else {
+            hosts.sortedBy { ipToInt(it.optString("ip")) }.map { Cell(it) }
+        }
+    }
+    val liveCount = hosts.size
+    val cols = when {
+        cells.size <= 36 -> 6
+        cells.size <= 100 -> 10
+        cells.size <= 256 -> 16
+        else -> 22
+    }
+    val rows = ceil(cells.size / cols.toFloat()).toInt()
+
+    // One sweep-in reveal on first show, cell by cell.
+    val reveal = remember(hostsArr.toString()) { Animatable(0f) }
+    LaunchedEffect(hostsArr.toString()) {
+        reveal.animateTo(1f, tween(durationMillis = 650))
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = aliveColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
+                val gap = 4.dp
+                val cellSize = (maxWidth - gap * (cols - 1)) / cols
+                val gridH = cellSize * rows + gap * (rows - 1)
+                Canvas(
+                    Modifier.fillMaxWidth().height(gridH).pointerInput(cols, cellSize, cells.size) {
+                        detectTapGestures { pos ->
+                            val stepX = (cellSize + gap).toPx()
+                            val col = (pos.x / stepX).toInt()
+                            val row = (pos.y / stepX).toInt()
+                            val idx = row * cols + col
+                            if (col in 0 until cols && idx in cells.indices) {
+                                val ip = cells[idx].host?.optString("ip").orEmpty()
+                                if (ip.isNotBlank()) onIp(ip)
+                            }
+                        }
+                    }
+                ) {
+                    val stepPx = (cellSize + gap).toPx()
+                    val sidePx = cellSize.toPx()
+                    val radius = CornerRadius(sidePx * 0.28f, sidePx * 0.28f)
+                    cells.forEachIndexed { i, c ->
+                        // Sweep reveal: each cell fades in slightly after the one before.
+                        val local = ((reveal.value * cells.size) - i).coerceIn(0f, 1f)
+                        if (local <= 0f) return@forEachIndexed
+                        val col = i % cols
+                        val row = i / cols
+                        val x = col * stepPx
+                        val y = row * stepPx
+                        val host = c.host
+                        val base = when {
+                            host == null -> emptyColor
+                            host.optString("kind") == "gateway" -> gwColor
+                            host.optInt("ports", 0) > 0 -> portColor
+                            else -> aliveColor
+                        }
+                        if (host == null) {
+                            drawRoundRect(base.copy(alpha = 0.35f * local), Offset(x, y),
+                                Size(sidePx, sidePx), radius,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+                        } else {
+                            drawRoundRect(base.copy(alpha = local), Offset(x, y),
+                                Size(sidePx, sidePx), radius)
+                        }
+                    }
+                }
+            }
+        }
+        // Legend + caption.
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LegendDot(aliveColor, "alive"); LegendDot(portColor, "open ports")
+            LegendDot(gwColor, "gateway")
+        }
+        val scope = if (fullMode && cidrNet != null) "$cidr · $liveCount of ${cells.size} up"
+            else "$liveCount host${if (liveCount == 1) "" else "s"}"
+        Text("$scope. Tap a lit cell to open it elsewhere.",
+            color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.size(9.dp)) { drawRoundRect(color, cornerRadius = CornerRadius(3f, 3f)) }
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+    }
+}
+
+/** IPv4 CIDR broken into its network address and prefix, as unsigned ints. */
+private data class CidrNet(val network: Int, val prefix: Int)
+
+private fun ipToInt(ip: String): Int? {
+    val parts = ip.trim().split(".")
+    if (parts.size != 4) return null
+    var v = 0
+    for (p in parts) {
+        val o = p.toIntOrNull() ?: return null
+        if (o !in 0..255) return null
+        v = (v shl 8) or o
+    }
+    return v
+}
+
+private fun parseCidr(cidr: String): CidrNet? {
+    val slash = cidr.indexOf('/')
+    if (slash < 0) return null
+    val ip = ipToInt(cidr.substring(0, slash)) ?: return null
+    val prefix = cidr.substring(slash + 1).toIntOrNull() ?: return null
+    if (prefix !in 0..32) return null
+    val mask = if (prefix == 0) 0 else (-1 shl (32 - prefix))
+    return CidrNet(ip and mask, prefix)
 }
 
 @Composable
