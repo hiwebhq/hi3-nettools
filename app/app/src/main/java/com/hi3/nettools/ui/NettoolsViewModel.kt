@@ -269,6 +269,29 @@ class NettoolsViewModel(
     private var lastRunParams: Map<String, String> = emptyMap()
 
     fun history(): List<com.hi3.nettools.data.HistoryEntry> { historyVersion; return prefs.history }
+
+    // ---- network map ------------------------------------------------------
+    var networkVersion by mutableStateOf(0); private set
+    fun networkHosts(): List<com.hi3.nettools.data.NetworkHost> { networkVersion; return prefs.networkHosts }
+    fun clearNetwork() { prefs.networkHosts = emptyList(); networkVersion++ }
+    fun forgetHost(ip: String) {
+        prefs.networkHosts = prefs.networkHosts.filterNot { it.ip == ip }; networkVersion++
+    }
+
+    /** Fold the just-finished run into the accumulating per-host network map. */
+    private fun ingestNetwork() {
+        val tool = lastRunTool ?: return
+        val lines = console.filter { it.type == "line" }.map { it.text }
+        if (lines.isEmpty()) return
+        val before = prefs.networkHosts
+        // Snapshot before ingest, which merges in place: comparing the lists would
+        // see the same mutated objects as equal and skip the save.
+        val beforeJson = com.hi3.nettools.data.NetworkHost.listToJson(before)
+        val after = com.hi3.nettools.data.NetworkMap.ingest(before, tool.id, lastRunParams, lines)
+        if (com.hi3.nettools.data.NetworkHost.listToJson(after) != beforeJson) {
+            prefs.networkHosts = after; networkVersion++
+        }
+    }
     fun deleteHistory(id: String) {
         prefs.history = prefs.history.filterNot { it.id == id }; historyVersion++
     }
@@ -336,6 +359,7 @@ class NettoolsViewModel(
         running = false
         if (jobState == "running") jobState = "done"
         saveHistory()
+        ingestNetwork()
     }
 
     override fun onCleared() {

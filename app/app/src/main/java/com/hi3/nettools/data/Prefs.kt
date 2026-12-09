@@ -23,6 +23,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("run_history",
             HistoryEntry.listToJson(v.take(HistoryEntry.MAX_ENTRIES))).apply()
 
+    /** The accumulating network map: hosts learned across tool runs this session. */
+    var networkHosts: List<NetworkHost>
+        get() = NetworkHost.listFromJson(sp.getString("network_hosts", "") ?: "")
+        set(v) = sp.edit().putString("network_hosts", NetworkHost.listToJson(v)).apply()
+
     /** Pinned tool ids, shown in a Favorites group at the top of the home grid. */
     var favorites: List<String>
         get() = (sp.getString("favorites", "") ?: "")

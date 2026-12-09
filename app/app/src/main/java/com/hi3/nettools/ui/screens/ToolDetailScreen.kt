@@ -791,12 +791,12 @@ private fun linkifyIps(text: String, color: Color, onIp: (String) -> Unit): Anno
     }
 
 /** The tools you can hand a discovered IP to, with the param each one fills. */
-private data class Handoff(
+data class Handoff(
     val label: String, val toolId: String, val param: String,
     val value: (String) -> String = { it }, val extra: Map<String, String> = emptyMap(),
 )
 
-private val HANDOFFS = listOf(
+val HANDOFFS = listOf(
     Handoff("Ping", "ping", "target"),
     Handoff("Port scan", "portscan", "target"),
     Handoff("Fingerprint", "fingerprint", "target"),
@@ -810,7 +810,7 @@ private val HANDOFFS = listOf(
 )
 
 @Composable
-private fun HandoffSheet(ip: String, available: Set<String>, onPick: (String, Map<String, String>) -> Unit) {
+fun HandoffSheet(ip: String, available: Set<String>, onPick: (String, Map<String, String>) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         Text("Open  $ip  in", fontSize = 16.sp, fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurface,

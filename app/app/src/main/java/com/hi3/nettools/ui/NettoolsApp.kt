@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +48,7 @@ import com.hi3.nettools.ui.screens.CaptureScreen
 import com.hi3.nettools.ui.screens.HelpScreen
 import com.hi3.nettools.ui.screens.HistoryEntryScreen
 import com.hi3.nettools.ui.screens.HistoryScreen
+import com.hi3.nettools.ui.screens.NetworkScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
@@ -64,6 +66,7 @@ private sealed interface Screen {
     data object Settings : Screen
     data object About : Screen
     data object Help : Screen
+    data object Network : Screen
     data object History : Screen
     data class HistoryView(val entry: HistoryEntry) : Screen
 }
@@ -113,6 +116,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         IconButton(onClick = { screen = Screen.Help }) {
                             Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
                         }
+                        IconButton(onClick = { screen = Screen.Network }) {
+                            Icon(Icons.Default.Hub, contentDescription = "Network map")
+                        }
                         IconButton(onClick = { screen = Screen.History }) {
                             Icon(Icons.Default.History, contentDescription = "History")
                         }
@@ -151,6 +157,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
                 is Screen.About -> AboutScreen(vm)
                 is Screen.Help -> HelpScreen(vm, onOpen = { tool -> screen = Screen.Detail(tool) })
+                is Screen.Network -> NetworkScreen(vm, onOpenWith = openWith)
                 is Screen.History -> HistoryScreen(vm, onOpenEntry = { screen = Screen.HistoryView(it) })
                 is Screen.HistoryView -> HistoryEntryScreen(
                     vm, s.entry,

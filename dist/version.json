@@ -1,7 +1,7 @@
 {
-  "versionCode": 42,
-  "versionName": "0.40.0",
+  "versionCode": 43,
+  "versionName": "0.41.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "8a2c0db881696f25014d2dea7f7977979aa1e3a6d4a81f1c1c329895875c4ad2",
-  "notes": "v0.40.0: live-streaming visuals (round-2 visual kit #1)"
+  "sha256": "c70a5691208bce87d6e4d1a053bd507fe5c96949abeb29b997cb4fdcef196f1f",
+  "notes": "v0.41.0: unified network map (round-2 visual kit #2)"
 }

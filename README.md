@@ -314,6 +314,20 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.41
+
+- ✅ Unified network map (round 2, visual enhancement #2). A new Network screen (the hub
+  icon in the top bar) keeps a per-host map that accumulates across tool runs this session,
+  so isolated scans build one picture of the network. Discover seeds each host with its IP
+  and hostname; Port Scan and Fingerprint add open ports and service names; Vuln Scan adds
+  a risk score and finding counts; Inventory adds MAC and vendor; TLS adds a cert note. Each
+  host card shows risk-colored port chips, a risk pill, a findings badge, and which tools
+  have seen it; tapping a host opens the same "Open in..." launcher as a result IP. The
+  ViewModel folds each finished run's console into the map (NetworkMap.ingest), persisted on
+  device. Verified on an emulator: a /24 discover seeded four hosts, then a port scan of one
+  merged its nine ports into that host's card (shown "seen by discover, portscan"), and the
+  host tap opened the tool launcher.
+
 ## Status: v0.40
 
 - ✅ Live-streaming visuals (round 2, visual enhancement #1). The subnet map and the ping
