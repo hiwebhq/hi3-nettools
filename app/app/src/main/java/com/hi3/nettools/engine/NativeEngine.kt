@@ -719,6 +719,8 @@ class NativeEngine(private val context: Context) {
             result("no outages"); return@NativeTool
         }
         val outRows = ArrayList<List<String>>()
+        data class Ent(val name: String, val code: String, val score: Double, val cnt: Int)
+        val ents = ArrayList<Ent>()
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             val ent = row.optJSONObject("entity")
@@ -732,14 +734,38 @@ class NativeEngine(private val context: Context) {
                 i + 1, name, tag, cnt, if (cnt != 1) "s" else "", score))
             outRows.add(listOf("$name$tag", "$cnt",
                 String.format(java.util.Locale.US, "%,.0f", score)))
+            ents.add(Ent(name, code, score, cnt))
         }
         line("")
         line("Higher score means more disruption. Source: IODA (Georgia Tech).")
-        resultView("${rows.length()} affected ${scope}(s)",
-            vStats(vStat("Affected ${scope}s", rows.length())),
-            vTable(listOf("Name", "Events", "Score"), outRows,
-                title = "Most disrupted (last ${hours}h)"),
-        )
+        val top = ents.maxOfOrNull { it.score } ?: 0.0
+        fun tone(s: Double): String = when {
+            top <= 0 -> ""
+            s / top >= 0.5 -> "bad"
+            s / top >= 0.15 -> "warn"
+            else -> ""
+        }
+        val tones = ents.map { tone(it.score) }
+        if (scope == "country") {
+            // A world map reads better than a table for countries. Entries whose
+            // country we cannot place still appear in the table view.
+            val markers = ents.mapNotNull { e ->
+                com.hi3.nettools.data.GeoAtlas.centroid(e.code)?.let { (lat, lon) ->
+                    vMarker(lat, lon, e.name, e.score, tone(e.score), e.code)
+                }
+            }
+            resultView("${rows.length()} affected country(s)",
+                vStats(vStat("Affected countries", ents.size), vStat("On map", markers.size)),
+                vGeoMap("Outages worldwide (last ${hours}h)", markers,
+                    listOf("Name", "Events", "Score"), outRows, tones),
+            )
+        } else {
+            resultView("${rows.length()} affected ${scope}(s)",
+                vStats(vStat("Affected ${scope}s", rows.length())),
+                vTable(listOf("Name", "Events", "Score"), outRows,
+                    title = "Most disrupted (last ${hours}h)", tones = tones),
+            )
+        }
     }
 
     private fun netwatch() = NativeTool(
@@ -2143,7 +2169,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.43.0-native"
+        const val VERSION = "0.44.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2294,6 +2320,21 @@ private fun vPresence(ip: String, cells: List<Boolean>, up: Boolean): JSONObject
 private fun vTimeline(title: String, rows: List<JSONObject>, sweeps: Int): JSONObject =
     JSONObject().put("kind", "timeline").put("title", title).put("sweeps", sweeps)
         .put("rows", JSONArray(rows))
+
+/** One point of a [vGeoMap]: a location, a label, a magnitude and an optional tone. */
+private fun vMarker(lat: Double, lon: Double, label: String, value: Double,
+                    tone: String, code: String): JSONObject =
+    JSONObject().put("lat", lat).put("lon", lon).put("label", label).put("value", value)
+        .apply { if (tone.isNotEmpty()) put("tone", tone); if (code.isNotEmpty()) put("code", code) }
+
+/** A world map of located points with a Map/Table toggle; the table is shown too. */
+private fun vGeoMap(title: String, markers: List<JSONObject>, columns: List<String>,
+                    rows: List<List<String>>, tones: List<String>): JSONObject =
+    JSONObject().put("kind", "geomap").put("title", title)
+        .put("markers", JSONArray(markers))
+        .put("columns", JSONArray(columns))
+        .put("rows", JSONArray(rows.map { JSONArray(it) }))
+        .put("tones", JSONArray(tones))
 
 /** One slice of a [vDonut]: a label, a count, and a tone for its color. */
 private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =

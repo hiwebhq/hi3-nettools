@@ -196,6 +196,30 @@ def timeline(title: str, rows: list[dict], sweeps: int) -> dict:
     return {"kind": "timeline", "title": title, "sweeps": sweeps, "rows": rows}
 
 
+def marker(lat: float, lon: float, label: str, value: float,
+           tone: str = "", code: str = "") -> dict:
+    """One point on a :func:`geomap`: a location, a label, a magnitude (which sizes
+    the dot) and an optional tone (which colors it)."""
+    d: dict[str, Any] = {"lat": lat, "lon": lon, "label": label, "value": value}
+    if tone:
+        d["tone"] = tone
+    if code:
+        d["code"] = code
+    return d
+
+
+def geomap(title: str, markers: list[dict], columns: list[str],
+           rows: list[list], tones: list[str] | None = None) -> dict:
+    """A world map of located points, with a Map/Table toggle. ``markers`` are built
+    with :func:`marker`; ``columns``/``rows``/``tones`` are the same table shown in
+    Table mode. Entries without a known location still appear in the table."""
+    d: dict[str, Any] = {"kind": "geomap", "title": title, "markers": markers,
+                         "columns": columns, "rows": rows}
+    if tones:
+        d["tones"] = tones
+    return d
+
+
 def seg(label: str, value: int, tone: str = "") -> dict:
     """One slice of a :func:`donut`: a label, a count, and a tone for its color."""
     d: dict[str, Any] = {"label": label, "value": value}

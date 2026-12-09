@@ -31,8 +31,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -88,6 +94,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "chips" -> ChipsBlock(b, onIp)
                 "ladder" -> LadderBlock(b, onIp)
                 "timeline" -> TimelineBlock(b, onIp)
+                "geomap" -> GeoMapBlock(b, onIp)
             }
         }
     }
@@ -955,3 +962,144 @@ private fun TimelineBlock(b: JSONObject, onIp: (String) -> Unit) {
         }
     }
 }
+
+/** A world map of outages (or any located points) with a Map/Table toggle, Map first.
+ *  Markers sit at country centroids on an equirectangular projection, sized and colored
+ *  by severity. Tap a marker to read its label and value. Table mode shows the same rows
+ *  (including entries with no known location). */
+@Composable
+private fun GeoMapBlock(b: JSONObject, onIp: (String) -> Unit) {
+    data class Mark(val lat: Double, val lon: Double, val label: String,
+                    val value: Double, val tone: String)
+    val title = b.optString("title")
+    val arr = b.optJSONArray("markers") ?: JSONArray()
+    val marks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
+        Mark(it.optDouble("lat"), it.optDouble("lon"), it.optString("label"),
+            it.optDouble("value"), it.optString("tone"))
+    }
+    val blue = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val red = Color(0xFFE5534B); val amber = Color(0xFFFFB300)
+    fun toneColorOf(t: String) = when (t) { "bad" -> red; "warn" -> amber; else -> blue }
+    val top = marks.maxOfOrNull { it.value } ?: 0.0
+
+    var mode by remember(title) { mutableStateOf(if (marks.isEmpty()) "table" else "map") }
+    var selected by remember(title) { mutableStateOf(-1) }
+
+    val ocean = Color(0xFF0F1E2B)
+    val grat = muted.copy(alpha = 0.13f)
+    val labelArgb = muted.copy(alpha = 0.32f)
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (title.isNotBlank())
+                Text(title, color = blue, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f))
+            else Spacer(Modifier.weight(1f))
+            // Map | Table segmented toggle.
+            Row(Modifier.clip(RoundedCornerShape(8.dp))
+                .background(muted.copy(alpha = 0.12f))) {
+                listOf("map" to "Map", "table" to "Table").forEach { (key, lbl) ->
+                    val on = mode == key
+                    Text(lbl, fontSize = 12.sp,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else muted,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (on) blue else Color.Transparent)
+                            .clickable { mode = key }
+                            .padding(horizontal = 14.dp, vertical = 5.dp))
+                }
+            }
+        }
+
+        if (mode == "table") {
+            val tableBlock = JSONObject()
+                .put("kind", "table")
+                .put("columns", b.optJSONArray("columns") ?: JSONArray())
+                .put("rows", b.optJSONArray("rows") ?: JSONArray())
+                .put("tones", b.optJSONArray("tones") ?: JSONArray())
+            TableBlock(tableBlock, onIp)
+            return@Column
+        }
+
+        Canvas(
+            Modifier.fillMaxWidth().aspectRatio(2f)
+                .clip(RoundedCornerShape(10.dp))
+                .pointerInput(marks.size) {
+                    detectTapGestures { pos ->
+                        val w = size.width.toFloat(); val h = size.height.toFloat()
+                        var best = -1; var bestD = Float.MAX_VALUE
+                        marks.forEachIndexed { i, m ->
+                            val x = ((m.lon + 180.0) / 360.0 * w).toFloat()
+                            val y = ((90.0 - m.lat) / 180.0 * h).toFloat()
+                            val d = kotlin.math.hypot(pos.x - x, pos.y - y)
+                            if (d < bestD) { bestD = d; best = i }
+                        }
+                        selected = if (bestD <= 44f) best else -1
+                    }
+                },
+        ) {
+            val w = size.width; val h = size.height
+            drawRect(ocean)
+            // graticule: meridians every 30 degrees, parallels every 30 degrees.
+            for (lon in -150..150 step 30) {
+                val x = ((lon + 180f) / 360f) * w
+                drawLine(grat, Offset(x, 0f), Offset(x, h), 1f)
+            }
+            for (lat in -60..60 step 30) {
+                val y = ((90f - lat) / 180f) * h
+                drawLine(if (lat == 0) grat.copy(alpha = 0.22f) else grat,
+                    Offset(0f, y), Offset(w, y), 1f)
+            }
+            // faint continent labels for orientation
+            drawIntoCanvas { canvas ->
+                val paint = android.graphics.Paint().apply {
+                    color = labelArgb.toArgbInt(); isAntiAlias = true
+                    textSize = h * 0.045f; textAlign = android.graphics.Paint.Align.CENTER
+                }
+                fun lbl(t: String, lat: Double, lon: Double) {
+                    val x = ((lon + 180.0) / 360.0 * w).toFloat()
+                    val y = ((90.0 - lat) / 180.0 * h).toFloat()
+                    canvas.nativeCanvas.drawText(t, x, y, paint)
+                }
+                lbl("N. AMERICA", 46.0, -100.0); lbl("S. AMERICA", -20.0, -60.0)
+                lbl("EUROPE", 54.0, 18.0); lbl("AFRICA", 2.0, 22.0)
+                lbl("ASIA", 50.0, 95.0); lbl("OCEANIA", -27.0, 140.0)
+            }
+            // markers, worst drawn last so they sit on top
+            marks.sortedBy { it.value }.forEach { m ->
+                val x = ((m.lon + 180.0) / 360.0 * w).toFloat()
+                val y = ((90.0 - m.lat) / 180.0 * h).toFloat()
+                val frac = if (top > 0) (m.value / top) else 0.0
+                val r = (4f + kotlin.math.sqrt(frac).toFloat() * (h * 0.04f)).coerceIn(3f, h * 0.09f)
+                val c = toneColorOf(m.tone)
+                drawCircle(c.copy(alpha = 0.30f), r, Offset(x, y))
+                drawCircle(c, r, Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f))
+            }
+            // highlight the selected marker
+            if (selected in marks.indices) {
+                val m = marks[selected]
+                val x = ((m.lon + 180.0) / 360.0 * w).toFloat()
+                val y = ((90.0 - m.lat) / 180.0 * h).toFloat()
+                drawCircle(onSurface, h * 0.055f, Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
+            }
+        }
+
+        if (selected in marks.indices) {
+            val m = marks[selected]
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(toneColorOf(m.tone)))
+                Text(m.label, color = onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("score ${"%,.0f".format(m.value)}", color = muted, fontSize = 12.sp)
+            }
+        } else {
+            Text("Tap a marker for its country and score. Bigger, redder dots are worse.",
+                color = muted, fontSize = 10.5.sp)
+        }
+    }
+}
+
+private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
+    (alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())

@@ -14,8 +14,21 @@ import urllib.request
 from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
+from ..geoatlas import CENTROIDS
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
-from ..view import stat, stats, table, view
+from ..view import geomap, marker, stat, stats, table, view
+
+
+def _tone(score: float, top: float) -> str:
+    """Color by how big the score is next to the worst one in this list."""
+    if top <= 0:
+        return ""
+    frac = score / top
+    if frac >= 0.5:
+        return "bad"
+    if frac >= 0.15:
+        return "warn"
+    return ""
 
 _API = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary"
 
@@ -98,12 +111,32 @@ class Outages(NetTool):
         yield Event.line("Higher score means more disruption. Source: IODA (Georgia Tech).")
         out_rows = [[o["name"] + (f" ({o['code']})" if o["code"] and o["code"] != o["name"] else ""),
                      o["events"], f"{o['score']:,}"] for o in listed]
+        top = max((o["score"] for o in listed), default=0)
+        tones = [_tone(o["score"], top) for o in listed]
+
+        # For country scope, a world map reads better than a table, so lead with it.
+        # Entries whose country we cannot place still appear in the table view.
+        if scope == "country":
+            markers = []
+            for o in listed:
+                loc = CENTROIDS.get((o["code"] or "").upper())
+                if loc:
+                    markers.append(marker(loc[0], loc[1], o["name"], float(o["score"]),
+                                          _tone(o["score"], top), o["code"]))
+            blocks = [
+                stats(stat("Affected countries", len(listed)),
+                      stat("On map", len(markers))),
+                geomap(f"Outages worldwide (last {hours}h)", markers,
+                       ["Name", "Events", "Score"], out_rows, tones),
+            ]
+        else:
+            blocks = [
+                stats(stat(f"Affected {scope}s", len(listed))),
+                table(["Name", "Events", "Score"], out_rows,
+                      title=f"Most disrupted (last {hours}h)", tones=tones),
+            ]
         yield Event.result(
             {"count": len(listed), "scope": scope, "outages": listed,
-             "view": view(
-                 stats(stat(f"Affected {scope}s", len(listed))),
-                 table(["Name", "Events", "Score"], out_rows,
-                       title=f"Most disrupted (last {hours}h)"),
-             )},
+             "view": view(*blocks)},
             text=f"{len(listed)} affected {scope}(s)")
         yield Event.status("done")

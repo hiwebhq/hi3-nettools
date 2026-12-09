@@ -1,7 +1,7 @@
 {
-  "versionCode": 45,
-  "versionName": "0.43.0",
+  "versionCode": 46,
+  "versionName": "0.44.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "cc6893e90749dcfe9288ee8a67b18bc26a7bd1f88c169bdc4086ce87778eadf2",
-  "notes": "v0.43.0: netwatch presence timeline (round-2 visual kit #4, kit complete)"
+  "sha256": "fa5095a8f7bbd2191350cd8b29ec2726685eedf43a4b3b13474e29c8b8cb393c",
+  "notes": "v0.44.0: Internet Outages world map (geomap block, Map/Table toggle)"
 }

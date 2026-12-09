@@ -314,6 +314,21 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.44
+
+- ✅ Internet Outages world map. The Internet Outages tool now opens on a map instead
+  of a plain list. Each affected country sits at its place on a world map, drawn as a dot
+  whose size and color track how bad the disruption is: small blue for minor, up to large
+  red for the worst. Tap a dot to read the country and its score. A Map / Table toggle sits
+  in the corner (Map first), and Table mode shows the same ranked list as before, so nothing
+  is lost. Countries the atlas cannot place still show up in the table, and the stat row says
+  how many of the affected countries made it onto the map. A new `geomap` renderer block
+  carries it, built by both engines from a shared country-centroid atlas
+  (engine/hi3_nettools/geoatlas.py, mirrored to the app by scripts/gen_geoatlas.py so the two
+  stay identical, 198 countries). Verified on an emulator against live IODA data: the map drew
+  13 of 15 affected countries, a tap on the worst dot read "Tunisia, score 46,999,250", and
+  the Table toggle switched to the ranked list.
+
 ## Status: v0.43
 
 - ✅ Netwatch presence timeline (round 2, visual enhancement #4). Network Watch now draws a
