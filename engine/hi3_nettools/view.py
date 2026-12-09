@@ -209,14 +209,18 @@ def marker(lat: float, lon: float, label: str, value: float,
 
 
 def geomap(title: str, markers: list[dict], columns: list[str],
-           rows: list[list], tones: list[str] | None = None) -> dict:
+           rows: list[list], tones: list[str] | None = None,
+           headline: str = "") -> dict:
     """A world map of located points, with a Map/Table toggle. ``markers`` are built
     with :func:`marker`; ``columns``/``rows``/``tones`` are the same table shown in
-    Table mode. Entries without a known location still appear in the table."""
+    Table mode. ``headline`` is a one-line summary shown above the map. Entries
+    without a known location still appear in the table."""
     d: dict[str, Any] = {"kind": "geomap", "title": title, "markers": markers,
                          "columns": columns, "rows": rows}
     if tones:
         d["tones"] = tones
+    if headline:
+        d["headline"] = headline
     return d
 
 

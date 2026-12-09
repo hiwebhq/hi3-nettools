@@ -265,7 +265,17 @@ fun ToolDetailScreen(
 
             if (resultView != null) {
                 Spacer(Modifier.height(2.dp))
-                ResultView(resultView) { handoffIp = it }
+                ResultView(
+                    resultView,
+                    onCountry = { code, _ ->
+                        // Drill the outages map into one country's regions: set the
+                        // country field and run again. The result comes back a table.
+                        if (values.containsKey("country")) {
+                            values["country"] = code
+                            vm.run(tool, values.toMap())
+                        }
+                    },
+                ) { handoffIp = it }
             } else if (vm.running) {
                 // While a scan runs and before its final result lands, draw a live
                 // visual parsed from the streaming console (grid fills, line extends).

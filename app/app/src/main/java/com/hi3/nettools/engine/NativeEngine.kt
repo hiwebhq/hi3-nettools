@@ -695,23 +695,32 @@ class NativeEngine(private val context: Context) {
                 "regions, or networks (ASNs) with the most disruption over a recent window, " +
                 "ranked worst first. IODA infers outages from BGP routing withdrawals, active " +
                 "ping measurements, and internet background traffic; a higher score means a " +
-                "larger or longer disruption. Needs internet access; the data lives online. " +
-                "Source: api.ioda.inetintel.cc.gatech.edu.",
+                "larger or longer disruption. On a country result, tap a dot on the map to read " +
+                "its score, drill into that country's regions, or open it on IODA. Needs " +
+                "internet access; the data lives online. Source: api.ioda.inetintel.cc.gatech.edu.",
             params = listOf(
                 p("scope", "choice", default = "country",
                     choices = listOf("country", "region", "asn"),
                     help = "Group outages by country, region, or network (ASN)."),
                 p("hours", "int", default = "24", help = "Look back this many hours."),
                 p("limit", "int", default = "15", help = "Most entries to list."),
+                p("country", "string", default = "",
+                    help = "Drill into one country's regions by ISO code, e.g. TN. " +
+                        "Leave blank for the worldwide list."),
             )),
     ) { pr ->
-        val scope = pr["scope"]?.ifBlank { "country" } ?: "country"
+        var scope = pr["scope"]?.ifBlank { "country" } ?: "country"
         val hours = (pr["hours"]?.toIntOrNull() ?: 24).coerceAtLeast(1)
         val limit = (pr["limit"]?.toIntOrNull() ?: 15).coerceIn(1, 100)
+        val country = (pr["country"] ?: "").trim().uppercase()
         val until = System.currentTimeMillis() / 1000L
         val from = until - hours.toLong() * 3600L
-        line("=== recent internet outages ($scope, last ${hours}h) ===")
-        val data = iodaOutages(scope, from, until, limit)
+        // A country code drills into that country's regions, whatever scope says.
+        var related = ""
+        if (country.isNotEmpty()) { scope = "region"; related = "country/$country" }
+        val where = if (country.isNotEmpty()) "regions in $country" else scope
+        line("=== recent internet outages ($where, last ${hours}h) ===")
+        val data = iodaOutages(scope, from, until, limit, related)
         if (data == null) { err("could not reach IODA"); return@NativeTool }
         val rows = data.optJSONArray("data")
         if (rows == null || rows.length() == 0) {
@@ -746,24 +755,37 @@ class NativeEngine(private val context: Context) {
             else -> ""
         }
         val tones = ents.map { tone(it.score) }
-        if (scope == "country") {
-            // A world map reads better than a table for countries. Entries whose
-            // country we cannot place still appear in the table view.
+        fun compact(n: Double): String = when {
+            n >= 1e9 -> String.format(java.util.Locale.US, "%.1fB", n / 1e9).replace(".0B", "B")
+            n >= 1e6 -> String.format(java.util.Locale.US, "%.0fM", n / 1e6)
+            n >= 1e3 -> String.format(java.util.Locale.US, "%.0fK", n / 1e3)
+            else -> String.format(java.util.Locale.US, "%.0f", n)
+        }
+        val worst = ents.maxByOrNull { it.score }
+        if (scope == "country" && country.isEmpty()) {
+            // A world map reads better than a table for the worldwide country list.
+            // Entries whose country we cannot place still appear in the table view.
             val markers = ents.mapNotNull { e ->
                 com.hi3.nettools.data.GeoAtlas.centroid(e.code)?.let { (lat, lon) ->
                     vMarker(lat, lon, e.name, e.score, tone(e.score), e.code)
                 }
             }
+            val headline = worst?.let {
+                "Worst: ${it.name} (${compact(it.score)}). " +
+                    "${ents.size} countries affected in the last ${hours}h."
+            } ?: ""
             resultView("${rows.length()} affected country(s)",
                 vStats(vStat("Affected countries", ents.size), vStat("On map", markers.size)),
                 vGeoMap("Outages worldwide (last ${hours}h)", markers,
-                    listOf("Name", "Events", "Score"), outRows, tones),
+                    listOf("Name", "Events", "Score"), outRows, tones, headline),
             )
         } else {
-            resultView("${rows.length()} affected ${scope}(s)",
-                vStats(vStat("Affected ${scope}s", rows.length())),
-                vTable(listOf("Name", "Events", "Score"), outRows,
-                    title = "Most disrupted (last ${hours}h)", tones = tones),
+            val label = if (country.isNotEmpty()) "regions in $country" else "${scope}s"
+            val title = if (country.isNotEmpty()) "Most disrupted regions in $country (last ${hours}h)"
+                        else "Most disrupted (last ${hours}h)"
+            resultView("${rows.length()} affected $label",
+                vStats(vStat("Affected $label", rows.length())),
+                vTable(listOf("Name", "Events", "Score"), outRows, title = title, tones = tones),
             )
         }
     }
@@ -2169,7 +2191,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.44.0-native"
+        const val VERSION = "0.45.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2329,12 +2351,13 @@ private fun vMarker(lat: Double, lon: Double, label: String, value: Double,
 
 /** A world map of located points with a Map/Table toggle; the table is shown too. */
 private fun vGeoMap(title: String, markers: List<JSONObject>, columns: List<String>,
-                    rows: List<List<String>>, tones: List<String>): JSONObject =
+                    rows: List<List<String>>, tones: List<String>, headline: String = ""): JSONObject =
     JSONObject().put("kind", "geomap").put("title", title)
         .put("markers", JSONArray(markers))
         .put("columns", JSONArray(columns))
         .put("rows", JSONArray(rows.map { JSONArray(it) }))
         .put("tones", JSONArray(tones))
+        .apply { if (headline.isNotEmpty()) put("headline", headline) }
 
 /** One slice of a [vDonut]: a label, a count, and a tone for its color. */
 private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =
@@ -2774,10 +2797,13 @@ private fun ripeStat(call: String, resource: String): org.json.JSONObject? = run
 }.getOrNull()
 
 /** IODA outage summary: most-disrupted entities (country/region/asn) in a window. */
-private fun iodaOutages(scope: String, from: Long, until: Long, limit: Int): org.json.JSONObject? =
+private fun iodaOutages(scope: String, from: Long, until: Long, limit: Int,
+                        related: String = ""): org.json.JSONObject? =
     runCatching {
-        val url = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary" +
+        var url = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary" +
             "?from=$from&until=$until&entityType=$scope&limit=$limit"
+        if (related.isNotEmpty())
+            url += "&relatedTo=" + java.net.URLEncoder.encode(related, "UTF-8")
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
             setRequestProperty("User-Agent", NET_UA)

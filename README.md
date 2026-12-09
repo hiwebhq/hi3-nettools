@@ -314,6 +314,19 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.45
+
+- ✅ Internet Outages map, interactive. The outages world map now does more than show
+  where disruption is. A one-line headline sits above it ("Worst: Tunisia (50M). 15 countries
+  affected in the last 24h."), and a legend reads off the dot scale (minor, moderate, severe).
+  Tap a country dot and two actions appear: "Regions here" re-runs the tool scoped to that
+  country's regions (a ranked table of its worst-hit areas), and "Open on IODA" opens that
+  country's live IODA dashboard in the browser. The tool gained a Country field for the same
+  drill by ISO code. Built in both engines (IODA's relatedTo filter for the region drill, a
+  shared compact-score and headline), and verified on an emulator against live data: the
+  headline and legend drew, a tap on the worst dot offered both actions, "Regions here" brought
+  back "Most disrupted regions in TN" with Tunis at the top, and the IODA link was well formed.
+
 ## Status: v0.44
 
 - ✅ Internet Outages world map. The Internet Outages tool now opens on a map instead

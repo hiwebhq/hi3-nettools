@@ -1,7 +1,7 @@
 {
-  "versionCode": 46,
-  "versionName": "0.44.0",
+  "versionCode": 47,
+  "versionName": "0.45.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "fa5095a8f7bbd2191350cd8b29ec2726685eedf43a4b3b13474e29c8b8cb393c",
-  "notes": "v0.44.0: Internet Outages world map (geomap block, Map/Table toggle)"
+  "sha256": "ea7f8a538bff575fed01418c15834cbb89ac7295fc86220d40780a2a62d4e37b",
+  "notes": "v0.45.0: Internet Outages map handoff (Regions drill, Open on IODA) + headline and legend"
 }

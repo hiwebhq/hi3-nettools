@@ -73,7 +73,11 @@ import org.json.JSONObject
  * below, so nothing structured is ever the only copy of the data.
  */
 @Composable
-fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
+fun ResultView(
+    view: JSONObject,
+    onCountry: ((String, String) -> Unit)? = null,
+    onIp: (String) -> Unit,
+) {
     val blocks = view.optJSONArray("blocks") ?: return
     Column(
         Modifier.fillMaxWidth(),
@@ -94,7 +98,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "chips" -> ChipsBlock(b, onIp)
                 "ladder" -> LadderBlock(b, onIp)
                 "timeline" -> TimelineBlock(b, onIp)
-                "geomap" -> GeoMapBlock(b, onIp)
+                "geomap" -> GeoMapBlock(b, onIp, onCountry)
             }
         }
     }
@@ -968,14 +972,19 @@ private fun TimelineBlock(b: JSONObject, onIp: (String) -> Unit) {
  *  by severity. Tap a marker to read its label and value. Table mode shows the same rows
  *  (including entries with no known location). */
 @Composable
-private fun GeoMapBlock(b: JSONObject, onIp: (String) -> Unit) {
+private fun GeoMapBlock(
+    b: JSONObject,
+    onIp: (String) -> Unit,
+    onCountry: ((String, String) -> Unit)? = null,
+) {
     data class Mark(val lat: Double, val lon: Double, val label: String,
-                    val value: Double, val tone: String)
+                    val value: Double, val tone: String, val code: String)
     val title = b.optString("title")
+    val headline = b.optString("headline")
     val arr = b.optJSONArray("markers") ?: JSONArray()
     val marks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
         Mark(it.optDouble("lat"), it.optDouble("lon"), it.optString("label"),
-            it.optDouble("value"), it.optString("tone"))
+            it.optDouble("value"), it.optString("tone"), it.optString("code"))
     }
     val blue = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -983,6 +992,7 @@ private fun GeoMapBlock(b: JSONObject, onIp: (String) -> Unit) {
     val red = Color(0xFFE5534B); val amber = Color(0xFFFFB300)
     fun toneColorOf(t: String) = when (t) { "bad" -> red; "warn" -> amber; else -> blue }
     val top = marks.maxOfOrNull { it.value } ?: 0.0
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var mode by remember(title) { mutableStateOf(if (marks.isEmpty()) "table" else "map") }
     var selected by remember(title) { mutableStateOf(-1) }
@@ -1012,6 +1022,10 @@ private fun GeoMapBlock(b: JSONObject, onIp: (String) -> Unit) {
                 }
             }
         }
+
+        // One-line summary of the worst disruption and how many were affected.
+        if (headline.isNotBlank())
+            Text(headline, color = onSurface, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
 
         if (mode == "table") {
             val tableBlock = JSONObject()
@@ -1094,11 +1108,50 @@ private fun GeoMapBlock(b: JSONObject, onIp: (String) -> Unit) {
                 Text(m.label, color = onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text("score ${"%,.0f".format(m.value)}", color = muted, fontSize = 12.sp)
             }
+            // Act on the tapped country: drill into its regions, or open it on IODA.
+            if (m.code.isNotBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onCountry != null)
+                        GeoActionChip("Regions here") { onCountry(m.code, m.label) }
+                    GeoActionChip("Open on IODA") {
+                        val url = "https://ioda.inetintel.cc.gatech.edu/country/${m.code}"
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(url)))
+                        }
+                    }
+                }
+            }
         } else {
             Text("Tap a marker for its country and score. Bigger, redder dots are worse.",
                 color = muted, fontSize = 10.5.sp)
         }
+
+        // Legend: the severity scale the dots use.
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("minor" to blue, "moderate" to amber, "severe" to red)
+                .forEachIndexed { i, (lbl, c) ->
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size((5 + i * 3).dp).clip(CircleShape).background(c))
+                        Text(lbl, color = muted, fontSize = 10.sp)
+                    }
+                }
+        }
     }
+}
+
+@Composable
+private fun GeoActionChip(label: String, onClick: () -> Unit) {
+    Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
 private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
