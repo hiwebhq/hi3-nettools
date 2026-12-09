@@ -17,6 +17,12 @@ class Prefs(context: Context) {
         get() = ParamPreset.listFromJson(sp.getString("param_presets", "") ?: "")
         set(v) = sp.edit().putString("param_presets", ParamPreset.listToJson(v)).apply()
 
+    /** Saved run history (most recent first), kept on this device only. */
+    var history: List<HistoryEntry>
+        get() = HistoryEntry.listFromJson(sp.getString("run_history", "") ?: "")
+        set(v) = sp.edit().putString("run_history",
+            HistoryEntry.listToJson(v.take(HistoryEntry.MAX_ENTRIES))).apply()
+
     /** Pinned tool ids, shown in a Favorites group at the top of the home grid. */
     var favorites: List<String>
         get() = (sp.getString("favorites", "") ?: "")

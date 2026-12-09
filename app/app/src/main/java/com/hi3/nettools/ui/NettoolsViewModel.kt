@@ -263,9 +263,43 @@ class NettoolsViewModel(
         pinsVersion++
     }
 
+    // ---- run history ------------------------------------------------------
+    var historyVersion by mutableStateOf(0); private set
+    private var lastRunTool: Tool? = null
+    private var lastRunParams: Map<String, String> = emptyMap()
+
+    fun history(): List<com.hi3.nettools.data.HistoryEntry> { historyVersion; return prefs.history }
+    fun deleteHistory(id: String) {
+        prefs.history = prefs.history.filterNot { it.id == id }; historyVersion++
+    }
+    fun clearHistory() { prefs.history = emptyList(); historyVersion++ }
+
+    /** Snapshot the just-finished run into history (most recent first). */
+    private fun saveHistory() {
+        val tool = lastRunTool ?: return
+        if (console.isEmpty()) return
+        val lines = console.take(com.hi3.nettools.data.HistoryEntry.MAX_LINES).map {
+            com.hi3.nettools.data.HistoryEntry.Line(
+                it.type, it.text.take(com.hi3.nettools.data.HistoryEntry.MAX_LINE_LEN))
+        }
+        val summary = console.firstOrNull { it.type == "result" }?.text
+            ?: console.lastOrNull { it.type == "status" }?.text
+            ?: "${console.size} lines"
+        val entry = com.hi3.nettools.data.HistoryEntry(
+            id = System.currentTimeMillis().toString(),
+            tool = tool.id, toolName = tool.name, params = lastRunParams,
+            summary = summary, mode = if (standalone) "standalone" else "network",
+            status = if (jobState == "error") "error" else "done",
+            time = System.currentTimeMillis(), lines = lines,
+        )
+        prefs.history = listOf(entry) + prefs.history
+        historyVersion++
+    }
+
     fun run(tool: Tool, params: Map<String, String>) {
         if (running) return
         console.clear()
+        lastRunTool = tool; lastRunParams = params
         running = true
         jobState = "running"
         jobHandle = viewModelScope.launch {
@@ -296,6 +330,7 @@ class NettoolsViewModel(
     private fun finish() {
         running = false
         if (jobState == "running") jobState = "done"
+        saveHistory()
     }
 
     override fun onCleared() {

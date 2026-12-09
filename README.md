@@ -314,6 +314,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.34
+
+- ✅ Run history. Every finished run is saved on-device automatically (tool, params,
+  output, mode, time). A History screen (clock icon on the home bar) lists them newest
+  first; tap one to reopen its full output, Re-run it with the same params prefilled, or
+  Delete it. Export one run as text or JSON, or the whole history as CSV. Capped at 100
+  entries, stored locally only. Verified end-to-end on an emulator (save, reopen, re-run,
+  delete, empty state)
+
 ## Status: v0.33
 
 - ✅ Consolidation: folded the DNS Propagation tool into DNS Lookup as a `resolvers`

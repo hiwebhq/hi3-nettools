@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,10 +40,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.R
+import com.hi3.nettools.data.HistoryEntry
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.ui.screens.AboutScreen
 import com.hi3.nettools.ui.screens.CaptureScreen
 import com.hi3.nettools.ui.screens.HelpScreen
+import com.hi3.nettools.ui.screens.HistoryEntryScreen
+import com.hi3.nettools.ui.screens.HistoryScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
@@ -60,6 +64,8 @@ private sealed interface Screen {
     data object Settings : Screen
     data object About : Screen
     data object Help : Screen
+    data object History : Screen
+    data class HistoryView(val entry: HistoryEntry) : Screen
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,7 +76,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
     // On Detail/Settings, the system Back button returns to Home instead of
     // exiting the app (mirrors the toolbar back arrow). On Home it stays disabled
     // so Back falls through and leaves the app as usual.
-    BackHandler(enabled = screen !is Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = screen !is Screen.Home) {
+        screen = if (screen is Screen.HistoryView) Screen.History else Screen.Home
+    }
 
     // Cross-tool handoff: open another tool with a value (usually an IP) prefilled.
     val openWith: (String, Map<String, String>) -> Unit = openWith@{ toolId, prefill ->
@@ -92,7 +100,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 ),
                 navigationIcon = {
                     if (screen !is Screen.Home) {
-                        IconButton(onClick = { screen = Screen.Home }) {
+                        IconButton(onClick = {
+                            screen = if (screen is Screen.HistoryView) Screen.History else Screen.Home
+                        }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
@@ -102,6 +112,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                     if (screen is Screen.Home) {
                         IconButton(onClick = { screen = Screen.Help }) {
                             Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
+                        }
+                        IconButton(onClick = { screen = Screen.History }) {
+                            Icon(Icons.Default.History, contentDescription = "History")
                         }
                         IconButton(onClick = { vm.refresh() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload")
@@ -138,6 +151,12 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
                 is Screen.About -> AboutScreen(vm)
                 is Screen.Help -> HelpScreen(vm, onOpen = { tool -> screen = Screen.Detail(tool) })
+                is Screen.History -> HistoryScreen(vm, onOpenEntry = { screen = Screen.HistoryView(it) })
+                is Screen.HistoryView -> HistoryEntryScreen(
+                    vm, s.entry,
+                    onReRun = { id, prefill -> openWith(id, prefill) },
+                    onDeleted = { screen = Screen.History },
+                )
             }
         }
     }
