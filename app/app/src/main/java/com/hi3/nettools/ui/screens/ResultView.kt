@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -85,6 +86,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "gauge" -> GaugeBlock(b)
                 "latency" -> LatencyBlock(b)
                 "chips" -> ChipsBlock(b, onIp)
+                "ladder" -> LadderBlock(b, onIp)
             }
         }
     }
@@ -817,4 +819,92 @@ private fun JSONArray?.toStrList(): List<String> {
 private fun validIpv4(s: String): Boolean {
     val parts = s.split(".")
     return parts.size == 4 && parts.all { (it.toIntOrNull() ?: 999) in 0..255 }
+}
+
+/** A traceroute hop ladder: one rung per hop, top (you) to bottom (target). Each
+ *  rung shows the hop number, the IP and rDNS name, and a latency bar sized by the
+ *  round-trip time and colored by it. Timeouts show greyed with no bar. A divider
+ *  marks where the path leaves the local network. */
+@Composable
+private fun LadderBlock(b: JSONObject, onIp: (String) -> Unit) {
+    val title = b.optString("title")
+    val arr = b.optJSONArray("hops") ?: JSONArray()
+    val hops = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    if (hops.isEmpty()) return
+    val blue = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val good = Color(0xFF4CAF50); val warn = Color(0xFFFFB300); val bad = Color(0xFFE5534B)
+    val maxRtt = hops.mapNotNull { if (it.has("rtt")) it.optDouble("rtt") else null }
+        .maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+
+    fun rttColor(ms: Double) = when {
+        ms < 20 -> good
+        ms < 80 -> warn
+        else -> bad
+    }
+
+    // The first non-LAN hop: a "leaves your network" marker goes just before it.
+    val firstWan = hops.indexOfFirst { it.optString("ip") != "*" && !it.optBoolean("lan") }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        hops.forEachIndexed { i, h ->
+            if (i == firstWan && firstWan > 0) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(34.dp))
+                    Box(Modifier.height(1.dp).width(16.dp).background(muted.copy(alpha = 0.4f)))
+                    Spacer(Modifier.width(6.dp))
+                    Text("leaves your network", color = muted, fontSize = 9.5.sp)
+                }
+            }
+            val ip = h.optString("ip")
+            val host = h.optString("host")
+            val hasRtt = h.has("rtt")
+            val rtt = h.optDouble("rtt", -1.0)
+            val lan = h.optBoolean("lan")
+            val dot = when {
+                ip == "*" -> muted.copy(alpha = 0.4f)
+                lan -> warn
+                else -> blue
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(dot.copy(alpha = 0.18f))
+                    .border(1.dp, dot.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Text("${h.optInt("n", i + 1)}", color = dot, fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    if (ip == "*") {
+                        Text("no reply", color = muted, fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace)
+                    } else {
+                        Text(ip, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.clickable { onIp(ip) })
+                        if (host.isNotBlank())
+                            Text(host, color = muted, fontSize = 10.5.sp, maxLines = 1)
+                    }
+                }
+                // latency bar + value
+                if (hasRtt) {
+                    val c = rttColor(rtt)
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(120.dp)) {
+                        Text("${"%.1f".format(rtt)} ms", color = c, fontSize = 11.sp)
+                        Spacer(Modifier.height(3.dp))
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                            .background(muted.copy(alpha = 0.15f))) {
+                            Box(Modifier.fillMaxWidth((rtt / maxRtt).toFloat().coerceIn(0.03f, 1f))
+                                .height(5.dp).clip(RoundedCornerShape(3.dp)).background(c))
+                        }
+                    }
+                } else if (ip != "*") {
+                    Text("·", color = muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
 }

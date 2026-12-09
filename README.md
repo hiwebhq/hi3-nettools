@@ -314,6 +314,20 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.42
+
+- ✅ Traceroute hop ladder (round 2, visual enhancement #3). Traceroute now draws the route
+  as a vertical ladder, you at the top and the target at the bottom. Each hop is a rung with
+  a numbered circle (amber for a LAN/private address, blue once the path reaches the public
+  internet), the IP and its rDNS name, and a latency bar sized by the round-trip time and
+  colored by it (green/amber/red). A "leaves your network" divider marks the first public
+  hop. A new `ladder` renderer block carries it, built by both engines (view.py hop/ladder,
+  NativeEngine vHop/vLadder); the hop table stays below as detail. Verified on an emulator:
+  a 12-hop trace to 8.8.8.8 through the network engine drew the full ladder with three amber
+  LAN hops, the divider, and nine blue public hops with rDNS names and proportional latency
+  bars. (The native, on-device traceroute collapses to one hop behind the emulator's NAT; on
+  a real network it shows the whole path.)
+
 ## Status: v0.41
 
 - ✅ Unified network map (round 2, visual enhancement #2). A new Network screen (the hub

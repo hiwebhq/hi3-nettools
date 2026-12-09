@@ -413,22 +413,30 @@ class NativeEngine(private val context: Context) {
         val dest = runCatching { InetAddress.getByName(target).hostAddress }.getOrDefault(target)
         line("traceroute to $target ($dest), $maxHops hops max")
         val hopRows = ArrayList<List<String>>()
+        val hopBlocks = ArrayList<JSONObject>()
         for (ttl in 1..maxHops) {
             currentCoroutineContext().ensureActive()
             val hop = traceHop(target, ttl)
-            line("%2d  %s".format(ttl, hop ?: "*"))
-            if (hop == null) {
+            val ip = hop?.first
+            val rtt = hop?.second ?: -1.0
+            line("%2d  %s%s".format(ttl, ip ?: "*",
+                if (rtt >= 0) "  ${"%.1f".format(rtt)} ms" else ""))
+            if (ip == null) {
                 hopRows.add(listOf("$ttl", "*", ""))
+                hopBlocks.add(vHop(ttl, "*", "", -1.0, false))
             } else {
-                val host = runCatching { InetAddress.getByName(hop).canonicalHostName }
+                val host = runCatching { InetAddress.getByName(ip).canonicalHostName }
                     .getOrDefault("")
-                hopRows.add(listOf("$ttl", hop, if (host != hop) host else ""))
+                val hn = if (host != ip) host else ""
+                hopRows.add(listOf("$ttl", ip, hn))
+                hopBlocks.add(vHop(ttl, ip, hn, rtt, isLanIp(ip)))
             }
-            if (hop == dest) break
+            if (ip == dest) break
         }
         resultView("${hopRows.size} hop(s)",
             vStats(vStat("Hops", hopRows.size), vStat("Target", dest)),
-            vTable(listOf("Hop", "IP", "Host"), hopRows, title = "Path to $target", ipCol = 1),
+            vLadder("Path to $target", hopBlocks),
+            vTable(listOf("Hop", "IP", "Host"), hopRows, title = "Hop detail", ipCol = 1),
         )
     }
 
@@ -1326,16 +1334,30 @@ class NativeEngine(private val context: Context) {
         }
     }.getOrDefault("")
 
-    private suspend fun traceHop(target: String, ttl: Int): String? = withTimeoutOrNull(4000) {
-        runCatching {
-            val p = ProcessBuilder(pingBinary(), "-c", "1", "-W", "1", "-t", "$ttl", target)
-                .redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            p.waitFor()
-            // "From 10.0.0.1 icmp_seq=1 Time to live exceeded" or final "64 bytes from x:"
-            Regex("""From (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
-                ?: Regex("""from (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
-        }.getOrNull()
+    /** The hop that answered at this TTL and the round-trip time in ms (-1 if the
+     *  output had no timing), or null if nothing answered. */
+    private suspend fun traceHop(target: String, ttl: Int): Pair<String, Double>? =
+        withTimeoutOrNull(4000) {
+            runCatching {
+                val p = ProcessBuilder(pingBinary(), "-c", "1", "-W", "1", "-t", "$ttl", target)
+                    .redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                p.waitFor()
+                // "From 10.0.0.1 icmp_seq=1 Time to live exceeded" or final "64 bytes from x:"
+                val ip = Regex("""From (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
+                    ?: Regex("""from (\d+\.\d+\.\d+\.\d+)""").find(out)?.groupValues?.get(1)
+                val rtt = Regex("""time[=<]([\d.]+)""").find(out)?.groupValues?.get(1)?.toDoubleOrNull()
+                if (ip != null) ip to (rtt ?: -1.0) else null
+            }.getOrNull()
+        }
+
+    private fun isLanIp(ip: String): Boolean {
+        val parts = ip.split(".").mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4) return false
+        val (a, b) = parts
+        return a == 10 || a == 127 || (a == 192 && b == 168) ||
+            (a == 172 && b in 16..31) || (a == 100 && b in 64..127) ||
+            (a == 169 && b == 254)
     }
 
     private fun readArp(): List<ArpRow> = runCatching {
@@ -2108,7 +2130,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.41.0-native"
+        const val VERSION = "0.42.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2235,6 +2257,20 @@ private fun portRiskTone(port: Int): String = when (port) {
 private fun vLatency(title: String, samples: List<Double>, caption: String = ""): JSONObject =
     JSONObject().put("kind", "latency").put("samples", JSONArray(samples)).put("title", title)
         .apply { if (caption.isNotEmpty()) put("caption", caption) }
+
+/** One rung of a [vLadder]: a hop number, the IP that answered, its rDNS name,
+ *  the round-trip time in ms (-1 = no reply), and whether it is a LAN address. */
+private fun vHop(n: Int, ip: String, host: String, rtt: Double, lan: Boolean): JSONObject =
+    JSONObject().put("n", n).put("ip", ip.ifBlank { "*" })
+        .apply {
+            if (host.isNotBlank()) put("host", host)
+            if (rtt >= 0) put("rtt", rtt)
+            if (lan) put("lan", true)
+        }
+
+/** A traceroute hop ladder: each hop a rung with a latency bar, you to target. */
+private fun vLadder(title: String, hops: List<JSONObject>): JSONObject =
+    JSONObject().put("kind", "ladder").put("title", title).put("hops", JSONArray(hops))
 
 /** One slice of a [vDonut]: a label, a count, and a tone for its color. */
 private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =

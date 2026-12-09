@@ -7,7 +7,18 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
 from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
-from ..view import stat, stats, table, view
+from ..view import hop, ladder, stat, stats, table, view
+
+
+def _is_lan(ip: str) -> bool:
+    """True for a private (RFC 1918 / CGNAT / link-local) address."""
+    try:
+        a, b, *_ = (int(x) for x in ip.split("."))
+    except ValueError:
+        return False
+    return (a == 10 or a == 127 or (a == 192 and b == 168)
+            or (a == 172 and 16 <= b <= 31) or (a == 100 and 64 <= b <= 127)
+            or (a == 169 and b == 254))
 
 _HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
 _IP_RE = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3})")
@@ -47,6 +58,7 @@ class Traceroute(NetTool):
         else:
             cmd = ["traceroute", "-m", hops, target]
         rows: list[list[str]] = []
+        hop_blocks: list[dict] = []
         async for ev in run_subprocess(cmd, timeout=120):
             yield ev
             if ev.type is EventType.LINE:
@@ -61,11 +73,16 @@ class Traceroute(NetTool):
                 rtt_m = _RTT_RE.search(rest)
                 rtt = f"{rtt_m.group(1)} ms" if rtt_m else ""
                 rows.append([hop_no, ip, host or rtt])
+                hop_blocks.append(hop(
+                    int(hop_no), ip, host,
+                    float(rtt_m.group(1)) if rtt_m else -1.0,
+                    _is_lan(ip)))
         if rows:
             yield Event.result(
                 {"hops": rows,
                  "view": view(
                      stats(stat("Hops", len(rows))),
-                     table(["Hop", "IP", "Host"], rows, title=f"Path to {target}", ip_col=1),
+                     ladder(f"Path to {target}", hop_blocks),
+                     table(["Hop", "IP", "Host"], rows, title="Hop detail", ip_col=1),
                  )},
                 text=f"{len(rows)} hop(s)")

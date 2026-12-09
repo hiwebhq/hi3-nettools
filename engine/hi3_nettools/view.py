@@ -163,6 +163,25 @@ def latency(title: str, samples: list[float], caption: str = "") -> dict:
     return d
 
 
+def hop(n: int, ip: str, host: str = "", rtt: float = -1.0, lan: bool = False) -> dict:
+    """One rung of a traceroute ladder. ``rtt`` in ms, or -1 for no reply.
+    ``lan`` marks a hop on a private (local) network."""
+    d: dict[str, Any] = {"n": n, "ip": ip or "*"}
+    if host:
+        d["host"] = host
+    if rtt >= 0:
+        d["rtt"] = rtt
+    if lan:
+        d["lan"] = True
+    return d
+
+
+def ladder(title: str, hops: list[dict]) -> dict:
+    """A traceroute hop ladder: each hop a rung with a latency bar, drawn top to
+    bottom from you to the target. Each entry is built with :func:`hop`."""
+    return {"kind": "ladder", "title": title, "hops": hops}
+
+
 def seg(label: str, value: int, tone: str = "") -> dict:
     """One slice of a :func:`donut`: a label, a count, and a tone for its color."""
     d: dict[str, Any] = {"label": label, "value": value}

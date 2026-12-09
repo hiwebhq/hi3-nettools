@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "0.41.0",
+  "versionCode": 44,
+  "versionName": "0.42.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "c70a5691208bce87d6e4d1a053bd507fe5c96949abeb29b997cb4fdcef196f1f",
-  "notes": "v0.41.0: unified network map (round-2 visual kit #2)"
+  "sha256": "2e97caff8d0f89bee307449430d1b88ad61ddfc77145f2111cb0ea694721b750",
+  "notes": "v0.42.0: traceroute hop ladder (round-2 visual kit #3)"
 }
