@@ -1,9 +1,13 @@
 package com.hi3.nettools.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,10 +15,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -28,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -144,27 +152,54 @@ fun HistoryEntryScreen(
                 fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(top = 2.dp))
 
+        // Re-run and the two exports sit left; delete is an icon on the right so the
+        // row never overflows and wraps a label onto stacked letters.
         Row(Modifier.fillMaxWidth().padding(top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { onReRun(entry.tool, entry.params) }) {
                 Icon(Icons.Filled.Replay, null, Modifier.height(16.dp)); Text(" Re-run")
             }
             OutlinedButton(onClick = { shareText(context, "text/plain", entryText(entry)) }) {
-                Icon(Icons.Filled.Share, null, Modifier.height(16.dp)); Text(" Text")
+                Text("Text")
             }
             OutlinedButton(onClick = { shareText(context, "application/json", entryJson(entry)) }) {
                 Text("JSON")
             }
-            OutlinedButton(onClick = { vm.deleteHistory(entry.id); onDeleted() }) {
-                Icon(Icons.Filled.DeleteOutline, null, Modifier.height(16.dp)); Text(" Delete")
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { vm.deleteHistory(entry.id); onDeleted() }) {
+                Icon(Icons.Filled.DeleteOutline, "Delete this run",
+                    tint = MaterialTheme.colorScheme.error)
             }
         }
 
         Spacer(Modifier.height(10.dp))
+
+        // The saved structured result (tables, stat tiles, cards), rendered just as
+        // the live screen did. Tapping an IP copies it. Falls back to text when the
+        // run produced no structured view or it was too large to keep.
+        val view = remember(entry.id) {
+            entry.viewJson?.let { runCatching { JSONObject(it) }.getOrNull() }
+        }
+        if (view != null) {
+            Text("Result", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                ResultView(view) { ip ->
+                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cb.setPrimaryClip(ClipData.newPlainText("ip", ip))
+                    Toast.makeText(context, "Copied $ip", Toast.LENGTH_SHORT).show()
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Output", color = MaterialTheme.colorScheme.outline, fontSize = 12.sp)
+            Spacer(Modifier.height(4.dp))
+        }
+
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
         ) {
             LazyColumn(
                 contentPadding = PaddingValues(12.dp),
@@ -210,6 +245,7 @@ private fun entryJson(e: HistoryEntry): String {
     val out = JSONArray()
     e.lines.forEach { out.put(JSONObject().put("type", it.type).put("text", it.text)) }
     root.put("output", out)
+    e.viewJson?.let { runCatching { root.put("view", JSONObject(it)) } }
     return root.toString(2)
 }
 

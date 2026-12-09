@@ -285,12 +285,17 @@ class NettoolsViewModel(
         val summary = console.firstOrNull { it.type == "result" }?.text
             ?: console.lastOrNull { it.type == "status" }?.text
             ?: "${console.size} lines"
+        // Keep the structured result envelope so the reopened run renders its
+        // tables and tiles, not just the text console. Dropped if oversized.
+        val viewJson = console.lastOrNull { it.type == "result" && it.data?.optJSONObject("view") != null }
+            ?.data?.optJSONObject("view")?.toString()
+            ?.takeIf { it.length <= com.hi3.nettools.data.HistoryEntry.MAX_VIEW_LEN }
         val entry = com.hi3.nettools.data.HistoryEntry(
             id = System.currentTimeMillis().toString(),
             tool = tool.id, toolName = tool.name, params = lastRunParams,
             summary = summary, mode = if (standalone) "standalone" else "network",
             status = if (jobState == "error") "error" else "done",
-            time = System.currentTimeMillis(), lines = lines,
+            time = System.currentTimeMillis(), lines = lines, viewJson = viewJson,
         )
         prefs.history = listOf(entry) + prefs.history
         historyVersion++

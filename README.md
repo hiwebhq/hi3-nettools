@@ -314,6 +314,22 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.35
+
+- ✅ Structured results in history. A reopened run now shows the same tables, stat
+  tiles, and cards it had live, rendered above the text output, not just the plain
+  console. The run's result view is stored with the entry (dropped only when it exceeds
+  a size cap, falling back to text). Tapping an IP in a saved table copies it. The JSON
+  export carries the view too. Verified on an emulator: a saved DNS lookup reopened with
+  its "A records" table and record-count tile intact.
+- ✅ Quick-fill chips on target fields. Any field that takes a CIDR or a host (discover,
+  port scan, ping, vuln scan, and the rest) shows one-tap chips for this subnet, the
+  gateway, and this device's IP, read live from the active network. Confirmed on an
+  emulator: the chips showed the real subnet and gateway, and tapping one filled the
+  field. (This shipped as part of the detail-screen work and is documented here.)
+- Also tidied the history entry's action row so the Delete control no longer wraps on
+  narrow screens; it is now a trash icon on the right.
+
 ## Status: v0.34
 
 - ✅ Run history. Every finished run is saved on-device automatically (tool, params,

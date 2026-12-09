@@ -1,7 +1,7 @@
 {
-  "versionCode": 36,
-  "versionName": "0.34.0",
+  "versionCode": 37,
+  "versionName": "0.35.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "99d19fc8475e88bccdb1634f1a1b30a4d8a5e769c4f70b5a07ec078ae768064b",
-  "notes": "v0.34.0: run history with reopen, re-run, and export"
+  "sha256": "4fd327b02f14cd294202b4c1a1e3f76d8b139aae611ffd97fbeba3e510273685",
+  "notes": "v0.35.0: structured results in history, quick-fill target chips"
 }
