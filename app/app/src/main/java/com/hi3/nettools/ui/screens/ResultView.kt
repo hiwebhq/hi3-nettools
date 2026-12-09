@@ -87,6 +87,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "latency" -> LatencyBlock(b)
                 "chips" -> ChipsBlock(b, onIp)
                 "ladder" -> LadderBlock(b, onIp)
+                "timeline" -> TimelineBlock(b, onIp)
             }
         }
     }
@@ -903,6 +904,52 @@ private fun LadderBlock(b: JSONObject, onIp: (String) -> Unit) {
                     }
                 } else if (ip != "*") {
                     Text("·", color = muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+/** A presence timeline for Network Watch: one row per host, a strip of cells across
+ *  the recent sweeps (green = answered, dim = silent), newest on the right. A small
+ *  dot shows the host's current state. Lets you see who comes and goes over time. */
+@Composable
+private fun TimelineBlock(b: JSONObject, onIp: (String) -> Unit) {
+    val title = b.optString("title")
+    val sweeps = b.optInt("sweeps", 0)
+    val arr = b.optJSONArray("rows") ?: JSONArray()
+    val rows = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    if (rows.isEmpty()) return
+    val blue = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val up = Color(0xFF4CAF50)
+    val down = muted.copy(alpha = 0.18f)
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        if (sweeps > 0)
+            Text("last $sweeps sweep${if (sweeps == 1) "" else "s"} · newest at right",
+                color = muted, fontSize = 10.sp)
+        rows.forEach { r ->
+            val ip = r.optString("ip")
+            val cellsArr = r.optJSONArray("cells") ?: JSONArray()
+            val cells = (0 until cellsArr.length()).map { cellsArr.optInt(it) == 1 }
+            val isUp = r.optBoolean("up")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape)
+                    .background(if (isUp) up else muted.copy(alpha = 0.4f)))
+                Spacer(Modifier.width(7.dp))
+                Text(ip, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(104.dp).clickable { onIp(ip) })
+                Spacer(Modifier.width(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    cells.takeLast(34).forEach { on ->
+                        Box(Modifier.size(width = 7.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (on) up else down))
+                    }
                 }
             }
         }

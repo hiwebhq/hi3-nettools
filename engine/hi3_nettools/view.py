@@ -182,6 +182,20 @@ def ladder(title: str, hops: list[dict]) -> dict:
     return {"kind": "ladder", "title": title, "hops": hops}
 
 
+def presence(ip: str, cells: list[bool], up: bool, host: str = "") -> dict:
+    """One host row of a :func:`timeline`: its up/down state across recent sweeps."""
+    d: dict[str, Any] = {"ip": ip, "up": up, "cells": [1 if c else 0 for c in cells]}
+    if host:
+        d["host"] = host
+    return d
+
+
+def timeline(title: str, rows: list[dict], sweeps: int) -> dict:
+    """A presence timeline: one row per host, up/down across the recent sweeps,
+    newest on the right. Each entry is built with :func:`presence`."""
+    return {"kind": "timeline", "title": title, "sweeps": sweeps, "rows": rows}
+
+
 def seg(label: str, value: int, tone: str = "") -> dict:
     """One slice of a :func:`donut`: a label, a count, and a tone for its color."""
     d: dict[str, Any] = {"label": label, "value": value}

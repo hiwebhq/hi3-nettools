@@ -314,6 +314,19 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.43
+
+- ✅ Netwatch presence timeline (round 2, visual enhancement #4). Network Watch now draws a
+  presence timeline above its change log: one row per host, a strip of cells across the recent
+  sweeps (green for answered, dim for silent), newest on the right, with a dot for the host's
+  current state. You can see at a glance who has been up, who comes and goes, and when a host
+  dropped. A new `timeline` renderer block carries it, built by both engines (view.py
+  presence/timeline, NativeEngine vPresence/vTimeline); each engine now keeps a per-host
+  up/down history across sweeps, capped at the last 60. Verified on an emulator: a watch of a
+  small range over four 5-second sweeps drew a row per live host with its green presence strip.
+  (The emulator's internal hosts stay up, so every cell is green; the dim/transition cells are
+  covered by a unit test and render on a real network when a host joins or leaves.)
+
 ## Status: v0.42
 
 - ✅ Traceroute hop ladder (round 2, visual enhancement #3). Traceroute now draws the route

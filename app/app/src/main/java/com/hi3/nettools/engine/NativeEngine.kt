@@ -767,9 +767,17 @@ class NativeEngine(private val context: Context) {
         // Accumulated change log, newest first, for the structured view.
         val changeRows = ArrayList<List<String>>()
         val changeTones = ArrayList<String>()
+        // Per-host presence across sweeps (ordered by first appearance), for the timeline.
+        val presence = LinkedHashMap<String, MutableList<Boolean>>()
+        var sweepCount = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             val live = sweep(hosts, timeout).toSet()
+            sweepCount++
+            live.forEach { ip -> if (ip !in presence) presence[ip] = MutableList(sweepCount - 1) { false } }
+            presence.forEach { (ip, cells) ->
+                cells.add(ip in live); if (cells.size > 60) cells.removeAt(0)
+            }
             if (first) {
                 live.sortedBy { ipKey(it) }.forEach { line("  baseline: $it") }
                 line("· baseline is ${live.size} host(s)")
@@ -786,8 +794,13 @@ class NativeEngine(private val context: Context) {
             }
             known = live
             val shown = changeRows.take(50)
+            val span = minOf(sweepCount, 60)
+            val tlRows = presence.entries.sortedBy { ipKey(it.key) }.take(60).map { (ip, cells) ->
+                vPresence(ip, cells, cells.lastOrNull() ?: false)
+            }
             resultView("${live.size} up, ${changeRows.size} change(s)",
                 vStats(vStat("Hosts up", live.size), vStat("Changes", changeRows.size)),
+                vTimeline("Presence (last $span sweep${if (span == 1) "" else "s"})", tlRows, span),
                 vTable(listOf("Time", "Host", "Event"), shown,
                     title = "Changes (newest first)", ipCol = 1,
                     tones = changeTones.take(50)))
@@ -2130,7 +2143,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.42.0-native"
+        const val VERSION = "0.43.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2271,6 +2284,16 @@ private fun vHop(n: Int, ip: String, host: String, rtt: Double, lan: Boolean): J
 /** A traceroute hop ladder: each hop a rung with a latency bar, you to target. */
 private fun vLadder(title: String, hops: List<JSONObject>): JSONObject =
     JSONObject().put("kind", "ladder").put("title", title).put("hops", JSONArray(hops))
+
+/** One host row of a [vTimeline]: its presence (1 up / 0 down) across recent sweeps. */
+private fun vPresence(ip: String, cells: List<Boolean>, up: Boolean): JSONObject =
+    JSONObject().put("ip", ip).put("up", up)
+        .put("cells", JSONArray(cells.map { if (it) 1 else 0 }))
+
+/** A presence timeline: one row per host, up/down across the recent sweeps. */
+private fun vTimeline(title: String, rows: List<JSONObject>, sweeps: Int): JSONObject =
+    JSONObject().put("kind", "timeline").put("title", title).put("sweeps", sweeps)
+        .put("rows", JSONArray(rows))
 
 /** One slice of a [vDonut]: a label, a count, and a tone for its color. */
 private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =

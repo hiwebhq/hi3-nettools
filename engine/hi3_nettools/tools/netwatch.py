@@ -14,7 +14,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
-from ..view import stat, stats, table, view
+from ..view import presence, stat, stats, table, timeline, view
 
 
 async def _ping(ip: str, timeout: int) -> bool:
@@ -91,10 +91,24 @@ class NetWatch(NetTool):
         # Accumulated change log, newest first, for the structured view.
         change_rows: list[list[str]] = []
         change_tones: list[str] = []
+        # Per-host presence across sweeps (ordered by first appearance), for the timeline.
+        seen: dict[str, list[bool]] = {}
+        sweep_count = 0
+
+        def _ip_key(s: str) -> tuple:
+            return tuple(int(x) for x in s.split("."))
+
         try:
             while True:
                 t0 = time.time()
                 live = await _sweep(hosts, timeout, concurrency=64)
+                sweep_count += 1
+                for ip in live:
+                    seen.setdefault(ip, [False] * (sweep_count - 1))
+                for ip, cells in seen.items():
+                    cells.append(ip in live)
+                    if len(cells) > 60:
+                        del cells[0]
                 if first:
                     for ip in sorted(live, key=lambda s: tuple(int(x) for x in s.split("."))):
                         yield Event.line(f"  baseline: {ip}")
@@ -114,11 +128,16 @@ class NetWatch(NetTool):
                         change_rows.insert(0, [hms, ip, "left"])
                         change_tones.insert(0, "bad")
                 known = live
+                span = min(sweep_count, 60)
+                tl_rows = [presence(ip, seen[ip], seen[ip][-1] if seen[ip] else False)
+                           for ip in sorted(seen, key=_ip_key)[:60]]
+                plural = "" if span == 1 else "s"
                 yield Event.result(
                     {"up": len(live), "changes": len(change_rows),
                      "view": view(
                          stats(stat("Hosts up", len(live)),
                                stat("Changes", len(change_rows))),
+                         timeline(f"Presence (last {span} sweep{plural})", tl_rows, span),
                          table(["Time", "Host", "Event"], change_rows[:50],
                                title="Changes (newest first)", ip_col=1,
                                tones=change_tones[:50]))},

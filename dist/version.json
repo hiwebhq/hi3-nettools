@@ -1,7 +1,7 @@
 {
-  "versionCode": 44,
-  "versionName": "0.42.0",
+  "versionCode": 45,
+  "versionName": "0.43.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "2e97caff8d0f89bee307449430d1b88ad61ddfc77145f2111cb0ea694721b750",
-  "notes": "v0.42.0: traceroute hop ladder (round-2 visual kit #3)"
+  "sha256": "cc6893e90749dcfe9288ee8a67b18bc26a7bd1f88c169bdc4086ce87778eadf2",
+  "notes": "v0.43.0: netwatch presence timeline (round-2 visual kit #4, kit complete)"
 }
