@@ -74,6 +74,8 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "spark" -> SparkBlock(b)
                 "graph" -> GraphBlock(b, onIp)
                 "hostmap" -> HostMapBlock(b, onIp)
+                "donut" -> DonutBlock(b)
+                "gauge" -> GaugeBlock(b)
             }
         }
     }
@@ -464,6 +466,135 @@ private fun HostMapBlock(b: JSONObject, onIp: (String) -> Unit) {
             else "$liveCount host${if (liveCount == 1) "" else "s"}"
         Text("$scope. Tap a lit cell to open it elsewhere.",
             color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
+    }
+}
+
+/**
+ * A severity donut: one ring arc per segment, sized by its share, colored by tone.
+ * The center shows the total. A legend lists each segment's label and count.
+ */
+@Composable
+private fun DonutBlock(b: JSONObject) {
+    val title = b.optString("title")
+    val segArr = b.optJSONArray("segments") ?: JSONArray()
+    data class Seg(val label: String, val value: Int, val color: Color)
+    val neutral = MaterialTheme.colorScheme.outline
+    val segs = (0 until segArr.length()).mapNotNull { segArr.optJSONObject(it) }.map {
+        Seg(it.optString("label"), it.optInt("value", 0),
+            toneColor(it.optString("tone")) ?: neutral)
+    }
+    val total = segs.sumOf { it.value }
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = 20.dp.toPx()
+                        val inset = stroke / 2
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val topLeft = Offset(inset, inset)
+                        if (total == 0) {
+                            drawArc(trackColor, 0f, 360f, false, topLeft, arcSize,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                        } else {
+                            var start = -90f
+                            segs.forEach { s ->
+                                if (s.value == 0) return@forEach
+                                val sweep = 360f * s.value / total
+                                drawArc(s.color, start, sweep - 2f, false, topLeft, arcSize,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        stroke, cap = androidx.compose.ui.graphics.StrokeCap.Butt))
+                                start += sweep
+                            }
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$total", color = onSurface, fontSize = 26.sp,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(if (total == 1) "finding" else "findings",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                }
+                Spacer(Modifier.width(18.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    segs.forEach { s ->
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Canvas(Modifier.size(11.dp)) {
+                                drawRoundRect(s.color, cornerRadius = CornerRadius(3f, 3f))
+                            }
+                            Text("${s.value}  ${s.label}", color = onSurface, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A horizontal gauge: a track painted in tone zones, with a marker at the value.
+ * Used for things like TLS days-to-expiry (red/amber/green zones) or a risk score.
+ */
+@Composable
+private fun GaugeBlock(b: JSONObject) {
+    val title = b.optString("title")
+    val label = b.optString("label")
+    val value = b.optDouble("value", 0.0)
+    val max = b.optDouble("max", 100.0).coerceAtLeast(0.0001)
+    val caption = b.optString("caption")
+    val zonesArr = b.optJSONArray("zones") ?: JSONArray()
+    data class Zone(val upto: Double, val color: Color)
+    val neutral = MaterialTheme.colorScheme.primary
+    val zones = (0 until zonesArr.length()).mapNotNull { zonesArr.optJSONObject(it) }.map {
+        Zone(it.optDouble("upto", max), toneColor(it.optString("tone")) ?: neutral)
+    }.sortedBy { it.upto }
+    val frac = (value / max).coerceIn(0.0, 1.0).toFloat()
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (label.isNotBlank())
+                    Text(label, color = onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+                    val h = size.height
+                    val r = CornerRadius(h / 2, h / 2)
+                    drawRoundRect(trackColor, Offset(0f, 0f), Size(size.width, h), r)
+                    // Zone bands left to right.
+                    var prev = 0f
+                    zones.forEach { z ->
+                        val end = (z.upto / max).coerceIn(0.0, 1.0).toFloat()
+                        if (end > prev) {
+                            drawRoundRect(z.color.copy(alpha = 0.45f),
+                                Offset(prev * size.width, 0f),
+                                Size((end - prev) * size.width, h), r)
+                            prev = end
+                        }
+                    }
+                    // Filled value + marker.
+                    val fillColor = zones.firstOrNull { frac * max <= it.upto }?.color ?: neutral
+                    drawRoundRect(fillColor, Offset(0f, 0f), Size(frac * size.width, h), r)
+                    val mx = (frac * size.width).coerceIn(2f, size.width - 2f)
+                    drawRoundRect(onSurface, Offset(mx - 2f, -2f), Size(4f, h + 4f),
+                        CornerRadius(2f, 2f))
+                }
+                if (caption.isNotBlank())
+                    Text(caption, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+        }
     }
 }
 

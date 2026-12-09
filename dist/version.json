@@ -1,7 +1,7 @@
 {
-  "versionCode": 38,
-  "versionName": "0.36.0",
+  "versionCode": 39,
+  "versionName": "0.37.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "d7f6afbe12751a7ce81ef718170f8fc57bfa8afc08d71781dc25ae1672cd067e",
-  "notes": "v0.36.0: live subnet map for discovery (visual kit #1)"
+  "sha256": "45f67072299d3dc197233bef0597b4b5fe99cfc7be249f70f0e9d44545bfc230",
+  "notes": "v0.37.0: security posture dashboard (visual kit #2) - severity donut, risk gauge, TLS expiry gauge"
 }

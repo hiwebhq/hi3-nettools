@@ -10,7 +10,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_blocking
 from ..models import Category, Danger, Event, Param, ParamType, ToolSpec
-from ..view import card, field, stat, stats, view
+from ..view import card, field, gauge, stat, stats, view, zone
 
 
 def _flatten(pairs) -> dict:
@@ -159,13 +159,26 @@ class Tls(NetTool):
         if r["sans"]:
             fields.append(field("SANs", ", ".join(r["sans"])))
         fields.append(field("Trusted", "yes" if r["trusted"] else "NO", tone=trust_tone))
-        r["view"] = view(
+        blocks = [
             stats(
                 stat("Protocol", r["protocol"] or "?"),
                 stat("Days left", days if days is not None else "?", tone=days_tone),
                 stat("Trusted", "yes" if r["trusted"] else "no", tone=trust_tone),
             ),
-            card("Certificate", fields),
-        )
+        ]
+        if days is not None:
+            if days < 0:
+                caption = f"Expired {-days} days ago."
+            elif days == 0:
+                caption = "Expires today."
+            else:
+                caption = f"{days} days until expiry."
+            blocks.append(gauge(
+                "Certificate expiry", max(0, min(days, 90)), 90,
+                [zone(14, "bad"), zone(30, "warn"), zone(90, "good")],
+                caption=caption, title="TLS validity",
+            ))
+        blocks.append(card("Certificate", fields))
+        r["view"] = view(*blocks)
         yield Event.result(r, text=f"{r['protocol']}, "
                            f"{'trusted' if r['trusted'] else 'untrusted'}")

@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.37
+
+- ✅ Security posture dashboard (visual enhancement #2). Two new shared chart blocks:
+  a `donut` (a severity ring with the total in the center and a legend) and a `gauge`
+  (a horizontal track painted in tone zones with a value marker). Vulnerability Scan now
+  shows findings as a red/amber/neutral donut and a 0-100 risk meter weighted by severity.
+  TLS Certificate shows a days-to-expiry gauge, red under 14 days, amber under 30. Both
+  blocks live in the renderer and are emitted by both engines, so any tool can reuse them.
+  Verified on an emulator: a scan of an expired-certificate host drew the donut (1 high,
+  1 medium), a risk score of 55 (elevated), and the ranked findings; a TLS check drew the
+  expiry gauge.
+
 ## Status: v0.36
 
 - ✅ Live subnet map (visual enhancement #1). Network Discovery now draws the whole

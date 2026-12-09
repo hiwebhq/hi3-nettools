@@ -122,5 +122,42 @@ def host_map(cidr: str, hosts: list[dict], title: str = "") -> dict:
     return d
 
 
+def seg(label: str, value: int, tone: str = "") -> dict:
+    """One slice of a :func:`donut`: a label, a count, and a tone for its color."""
+    d: dict[str, Any] = {"label": label, "value": value}
+    if tone:
+        d["tone"] = tone
+    return d
+
+
+def donut(title: str, segments: list[dict]) -> dict:
+    """A severity donut: arcs sized by each segment's share, total in the center.
+    Each entry of ``segments`` is built with :func:`seg`."""
+    d: dict[str, Any] = {"kind": "donut", "segments": [s for s in segments if s]}
+    if title:
+        d["title"] = title
+    return d
+
+
+def zone(upto: float, tone: str) -> dict:
+    """One tone band of a :func:`gauge`, covering the track up to ``upto``."""
+    return {"upto": upto, "tone": tone}
+
+
+def gauge(label: str, value: float, max: float, zones: list[dict],
+          caption: str = "", title: str = "") -> dict:
+    """A horizontal gauge: a value on a 0..``max`` track painted in ``zones``.
+    Each entry of ``zones`` is built with :func:`zone`."""
+    d: dict[str, Any] = {
+        "kind": "gauge", "label": label, "value": value, "max": max,
+        "zones": [z for z in zones if z],
+    }
+    if caption:
+        d["caption"] = caption
+    if title:
+        d["title"] = title
+    return d
+
+
 def view(*blocks: dict) -> dict:
     return {"blocks": [b for b in blocks if b]}

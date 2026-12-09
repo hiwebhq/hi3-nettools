@@ -976,12 +976,22 @@ class NativeEngine(private val context: Context) {
         )
         if (sans.isNotEmpty()) tlsFields.add(vField("SANs", sans.joinToString(", ")))
         tlsFields.add(vField("Trusted", if (trusted) "yes" else "NO", trustTone))
+        // Expiry gauge: days-to-expiry on a 90-day track, red under 14, amber under 30.
+        val expiryCaption = when {
+            daysLeft < 0 -> "Expired ${-daysLeft} days ago."
+            daysLeft == 0L -> "Expires today."
+            else -> "$daysLeft days until expiry."
+        }
+        val gaugeVal = daysLeft.coerceIn(0, 90)
         resultView("$proto, ${if (trusted) "trusted" else "untrusted"}",
             vStats(
                 vStat("Protocol", proto),
                 vStat("Days left", daysLeft, daysTone),
                 vStat("Trusted", if (trusted) "yes" else "no", trustTone),
             ),
+            vGauge("Certificate expiry", gaugeVal, 90,
+                listOf(vZone(14, "bad"), vZone(30, "warn"), vZone(90, "good")),
+                caption = expiryCaption, title = "TLS validity"),
             vCard("Certificate", tlsFields),
         )
     }
@@ -1848,6 +1858,12 @@ class NativeEngine(private val context: Context) {
         val rows = ranked.map { listOf(it.first.uppercase(), "${it.second}/tcp", it.third) }
         val tones = ranked.map { when (it.first) { "high" -> "bad"; "medium" -> "warn"; else -> "" } }
 
+        // Risk score: high findings weigh most, capped at 100. Zones mark the bands.
+        val risk = (high * 40 + med * 15 + low * 4).coerceAtMost(100)
+        val riskBand = if (risk >= 60) "bad" else if (risk >= 25) "warn" else "good"
+        val riskWord = if (risk >= 60) "high" else if (risk >= 25) "elevated"
+            else if (risk > 0) "low" else "clean"
+
         resultView(
             "${findings.size} finding(s), $high high",
             vStats(
@@ -1856,6 +1872,15 @@ class NativeEngine(private val context: Context) {
                 vStat("Medium", med, if (med > 0) "warn" else ""),
                 vStat("Low/info", low),
             ),
+            vDonut("Findings by severity", listOf(
+                vSeg("High", high, "bad"),
+                vSeg("Medium", med, "warn"),
+                vSeg("Low/info", low, "good"),
+            )),
+            vGauge("Risk score", risk, 100,
+                listOf(vZone(25, "good"), vZone(60, "warn"), vZone(100, "bad")),
+                caption = "$risk / 100 ($riskWord). Weighted by severity of findings.",
+                title = "Host risk"),
             vTable(listOf("Severity", "Port", "Finding"), rows,
                 title = "Findings (worst first)", tones = tones),
         )
@@ -2035,7 +2060,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.36.0-native"
+        const val VERSION = "0.37.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2137,6 +2162,30 @@ private fun vHost(ip: String, name: String = "", ports: Int = 0, kind: String = 
 private fun vHostMap(cidr: String, hosts: List<JSONObject>, title: String = ""): JSONObject =
     JSONObject().put("kind", "hostmap").put("cidr", cidr).put("hosts", JSONArray(hosts))
         .apply { if (title.isNotEmpty()) put("title", title) }
+
+/** One slice of a [vDonut]: a label, a count, and a tone for its color. */
+private fun vSeg(label: String, value: Int, tone: String = ""): JSONObject =
+    JSONObject().put("label", label).put("value", value)
+        .apply { if (tone.isNotEmpty()) put("tone", tone) }
+
+/** A severity donut: arcs sized by each segment's share, total in the center. */
+private fun vDonut(title: String, segments: List<JSONObject>): JSONObject =
+    JSONObject().put("kind", "donut").put("segments", JSONArray(segments))
+        .apply { if (title.isNotEmpty()) put("title", title) }
+
+/** One tone band of a [vGauge], covering the track up to [upto]. */
+private fun vZone(upto: Number, tone: String): JSONObject =
+    JSONObject().put("upto", upto).put("tone", tone)
+
+/** A horizontal gauge: a value on a 0..[max] track painted in [zones]. */
+private fun vGauge(label: String, value: Number, max: Number, zones: List<JSONObject>,
+                   caption: String = "", title: String = ""): JSONObject =
+    JSONObject().put("kind", "gauge").put("label", label).put("value", value).put("max", max)
+        .put("zones", JSONArray(zones))
+        .apply {
+            if (caption.isNotEmpty()) put("caption", caption)
+            if (title.isNotEmpty()) put("title", title)
+        }
 
 private fun vView(vararg blocks: JSONObject): JSONObject =
     JSONObject().put("blocks", JSONArray(blocks.toList()))
