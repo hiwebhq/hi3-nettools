@@ -338,11 +338,18 @@ class NativeEngine(private val context: Context) {
         if (openSorted.isEmpty()) line("; no open ports found")
         else openSorted.forEach { line("$it/tcp\topen\t${serviceName(it)}") }
         val psRows = openSorted.map { listOf("$it", "tcp", "open", serviceName(it)) }
-        resultView("${open.size} open port(s)",
-            vStats(vStat("Open ports", open.size), vStat("Scanned", ports.size)),
-            vTable(listOf("Port", "Proto", "State", "Service"), psRows,
-                title = "Open ports on ${addr.hostAddress}"),
-        )
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vStats(vStat("Open ports", open.size), vStat("Scanned", ports.size)))
+        if (openSorted.isNotEmpty()) {
+            val risky = openSorted.count { portRiskTone(it) == "bad" }
+            val chips = openSorted.map { vChip("$it ${serviceName(it)}", portRiskTone(it)) }
+            blocks.add(vChips("Exposure", chips,
+                subtitle = if (risky > 0) "$risky risky service${if (risky == 1) "" else "s"} exposed"
+                    else "no plaintext or risky services in this range"))
+        }
+        blocks.add(vTable(listOf("Port", "Proto", "State", "Service"), psRows,
+            title = "Open ports on ${addr.hostAddress}"))
+        resultView("${open.size} open port(s)", *blocks.toTypedArray())
     }
 
     private fun discover() = NativeTool(
@@ -448,8 +455,10 @@ class NativeEngine(private val context: Context) {
             line("$port/tcp\t$svc" + if (banner.isNotBlank()) "\t${banner.take(120)}" else "")
             fpRows.add(listOf("$port", svc, banner.take(120)))
         }
+        val fpChips = open.map { vChip("$it ${serviceName(it)}", portRiskTone(it)) }
         resultView("${open.size} service(s)",
             vStats(vStat("Services", open.size)),
+            vChips("Exposure", fpChips),
             vTable(listOf("Port", "Service", "Banner"), fpRows,
                 title = "Services on ${addr.hostAddress}"),
         )
@@ -2065,7 +2074,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.38.0-native"
+        const val VERSION = "0.39.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2167,6 +2176,26 @@ private fun vHost(ip: String, name: String = "", ports: Int = 0, kind: String = 
 private fun vHostMap(cidr: String, hosts: List<JSONObject>, title: String = ""): JSONObject =
     JSONObject().put("kind", "hostmap").put("cidr", cidr).put("hosts", JSONArray(hosts))
         .apply { if (title.isNotEmpty()) put("title", title) }
+
+/** One service chip: a label and a tone keyed to its exposure risk. */
+private fun vChip(label: String, tone: String = ""): JSONObject =
+    JSONObject().put("label", label).apply { if (tone.isNotEmpty()) put("tone", tone) }
+
+/** A wrap of service chips, colored by risk, for a one-glance exposure board. */
+private fun vChips(title: String, chips: List<JSONObject>, subtitle: String = ""): JSONObject =
+    JSONObject().put("kind", "chips").put("chips", JSONArray(chips))
+        .apply {
+            if (title.isNotEmpty()) put("title", title)
+            if (subtitle.isNotEmpty()) put("subtitle", subtitle)
+        }
+
+/** Exposure tone for a port: bad = risky/plaintext, warn = remote admin, "" = ordinary. */
+private fun portRiskTone(port: Int): String = when (port) {
+    23, 21, 135, 137, 138, 139, 445, 512, 513, 514, 1433, 1521, 3306, 3389,
+    5432, 5900, 5901, 5902, 5903, 6379, 9200, 11211, 27017 -> "bad"
+    22, 161, 389, 636, 5985, 5986 -> "warn"
+    else -> ""
+}
 
 /** A latency chart block: round-trip times per probe (-1 marks a dropped probe). */
 private fun vLatency(title: String, samples: List<Double>, caption: String = ""): JSONObject =

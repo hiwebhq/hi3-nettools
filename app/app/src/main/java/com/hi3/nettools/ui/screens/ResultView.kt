@@ -3,9 +3,12 @@ package com.hi3.nettools.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import kotlin.math.PI
@@ -41,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -79,6 +84,7 @@ fun ResultView(view: JSONObject, onIp: (String) -> Unit) {
                 "donut" -> DonutBlock(b)
                 "gauge" -> GaugeBlock(b)
                 "latency" -> LatencyBlock(b)
+                "chips" -> ChipsBlock(b, onIp)
             }
         }
     }
@@ -680,6 +686,51 @@ private fun LatencyBlock(b: JSONObject) {
         }
         if (caption.isNotBlank())
             Text(caption, color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
+    }
+}
+
+/**
+ * A wrap of service chips, each colored by exposure risk: red for risky or plaintext
+ * services (Telnet, SMB, RDP, unauthenticated stores), amber for remote admin (SSH),
+ * blue for ordinary services. Reads as a one-glance exposure board.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChipsBlock(b: JSONObject, onIp: (String) -> Unit) {
+    val title = b.optString("title")
+    val subtitle = b.optString("subtitle")
+    val arr = b.optJSONArray("chips") ?: JSONArray()
+    val chips = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    if (chips.isEmpty()) return
+    val blue = MaterialTheme.colorScheme.primary
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title.isNotBlank())
+            Text(title, color = blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        if (subtitle.isNotBlank())
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chips.forEach { c ->
+                val tone = toneColor(c.optString("tone")) ?: blue
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tone.copy(alpha = 0.16f))
+                        .border(1.dp, tone.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(c.optString("label"), color = tone, fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        if (chips.any { it.optString("tone") == "bad" })
+            Text("Red marks risky or plaintext services. Only expose what you must.",
+                color = MaterialTheme.colorScheme.outline, fontSize = 10.sp)
     }
 }
 

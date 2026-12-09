@@ -6,7 +6,7 @@ from typing import AsyncIterator
 
 from ..base import NetTool, run_subprocess
 from ..models import Category, Danger, Event, EventType, Param, ParamType, ToolSpec
-from ..view import stat, stats, table, view
+from ..view import chip, chips, port_tone, stat, stats, table, view
 
 # nmap port line, e.g. "22/tcp   open   ssh"
 _PORT_RE = re.compile(r"^(\d+)/(tcp|udp)\s+(\S+)\s+(\S+)")
@@ -60,10 +60,21 @@ class PortScan(NetTool):
                 if m and "open" in m.group(3):
                     rows.append([m.group(1), m.group(2), m.group(3), m.group(4)])
         if rows:
+            chip_items = []
+            risky = 0
+            for r in rows:
+                port = int(r[0]) if r[0].isdigit() else 0
+                tone = port_tone(port)
+                if tone == "bad":
+                    risky += 1
+                chip_items.append(chip(f"{r[0]} {r[3]}".strip(), tone))
+            sub = (f"{risky} risky service{'' if risky == 1 else 's'} exposed"
+                   if risky else "no plaintext or risky services in this range")
             yield Event.result(
                 {"target": target, "open": rows,
                  "view": view(
                      stats(stat("Open ports", len(rows))),
+                     chips("Exposure", chip_items, subtitle=sub),
                      table(["Port", "Proto", "State", "Service"], rows,
                            title=f"Open ports on {target}"),
                  )},

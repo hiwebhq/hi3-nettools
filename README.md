@@ -314,6 +314,17 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.39
+
+- ✅ Service exposure view (visual enhancement #4). Port Scan and Fingerprint now show a
+  `chips` block: a wrap of service chips colored by exposure risk. Red marks risky or
+  plaintext services (Telnet, FTP, SMB, RDP, VNC, and unauthenticated data stores like
+  MySQL, Redis, Mongo, Elasticsearch), amber marks remote admin (SSH, WinRM, LDAP, SNMP),
+  blue marks ordinary services. A subtitle counts the risky ones. Both engines emit it
+  (view.py chip/chips/port_tone, NativeEngine vChip/vChips/portRiskTone). Verified on an
+  emulator against a host with mixed services: MySQL and Redis drew red, WinRM amber, and
+  the HTTP-alt ports blue, with "2 risky services exposed".
+
 ## Status: v0.38
 
 - ✅ Latency chart (visual enhancement #3). Ping's flat sparkline is now a `latency`

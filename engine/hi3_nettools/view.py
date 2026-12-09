@@ -122,6 +122,38 @@ def host_map(cidr: str, hosts: list[dict], title: str = "") -> dict:
     return d
 
 
+_RISKY_PORTS = {23, 21, 135, 137, 138, 139, 445, 512, 513, 514, 1433, 1521, 3306,
+                3389, 5432, 5900, 5901, 5902, 5903, 6379, 9200, 11211, 27017}
+_ADMIN_PORTS = {22, 161, 389, 636, 5985, 5986}
+
+
+def port_tone(port: int) -> str:
+    """Exposure tone for a port: bad = risky/plaintext, warn = remote admin, else ""."""
+    if port in _RISKY_PORTS:
+        return "bad"
+    if port in _ADMIN_PORTS:
+        return "warn"
+    return ""
+
+
+def chip(label: str, tone: str = "") -> dict:
+    """One service chip: a label and a tone keyed to its exposure risk."""
+    d: dict[str, Any] = {"label": label}
+    if tone:
+        d["tone"] = tone
+    return d
+
+
+def chips(title: str, items: list[dict], subtitle: str = "") -> dict:
+    """A wrap of service chips, colored by risk. Each item is built with :func:`chip`."""
+    d: dict[str, Any] = {"kind": "chips", "chips": [c for c in items if c]}
+    if title:
+        d["title"] = title
+    if subtitle:
+        d["subtitle"] = subtitle
+    return d
+
+
 def latency(title: str, samples: list[float], caption: str = "") -> dict:
     """A latency chart: round-trip time per probe as a filled line with an average
     guide. A sample of -1 marks a dropped probe (drawn as a red tick)."""
