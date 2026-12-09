@@ -316,6 +316,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.32
+
+- ✅ Home redesign for a 28-tool grid. Tools are regrouped into task-oriented sections
+  (My Network, DNS & Domains, Web & Services, Internet, Utilities, AI) instead of one
+  16-tile "Discovery" wall. Grouping is a client-side presentation choice, so both engines
+  and network mode are unchanged
+- ✅ Search field filters the grid as you type (name, id, or summary); no API key needed
+- ✅ Favorites: hold any tile to pin it to a Favorites group at the top, with a star badge.
+  Recently opened tools also surface in a Recent group
+- ✅ Shorter tile labels (e.g. Vulnerability Scan -> Vuln Scan) so names fit without wrapping.
+  The Help index uses the same grouping, for one source of truth
+
 ## Status: v0.31
 
 - ✅ Email security (`email`): rates a domain's anti-spoofing posture from its MX, SPF

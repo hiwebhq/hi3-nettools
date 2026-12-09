@@ -239,8 +239,29 @@ class NettoolsViewModel(
         }
     }
 
-    fun toolsByCategory(): Map<String, List<Tool>> =
-        tools.filter { aiEnabled || it.id != "assess" }.groupBy { it.category }
+    /** Tools shown on the home grid: everything except AI Assess when AI is off. */
+    fun visibleTools(): List<Tool> = tools.filter { aiEnabled || it.id != "assess" }
+
+    // ---- favorites & recents (home-grid quick access) ---------------------
+    // Bumped on change so the grid recomposes.
+    var pinsVersion by mutableStateOf(0); private set
+
+    fun favoriteIds(): List<String> { pinsVersion; return prefs.favorites }
+    fun isFavorite(id: String): Boolean = prefs.favorites.contains(id)
+    fun toggleFavorite(id: String) {
+        val cur = prefs.favorites.toMutableList()
+        if (!cur.remove(id)) cur.add(id)
+        prefs.favorites = cur
+        pinsVersion++
+    }
+
+    fun recentIds(): List<String> { pinsVersion; return prefs.recents }
+    /** Record a tool as just-opened (most recent first, de-duplicated). */
+    fun noteOpened(id: String) {
+        if (id == "settings" || id == "version" || id == "update") return
+        prefs.recents = listOf(id) + prefs.recents.filterNot { it == id }
+        pinsVersion++
+    }
 
     fun run(tool: Tool, params: Map<String, String>) {
         if (running) return

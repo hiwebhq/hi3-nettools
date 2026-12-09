@@ -75,6 +75,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
     // Cross-tool handoff: open another tool with a value (usually an IP) prefilled.
     val openWith: (String, Map<String, String>) -> Unit = openWith@{ toolId, prefill ->
         val t = vm.tools.find { it.id == toolId } ?: return@openWith
+        vm.noteOpened(t.id)
         screen = when {
             t.category == "shell" -> Screen.Terminal(prefill["host"])
             t.id == "speedtest" -> Screen.Speed(t)
@@ -120,6 +121,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Home -> ToolListScreen(vm, onOpen = { tool ->
                     // A few tools get a purpose-built screen instead of the standard
                     // param-form/console view: SSH is interactive, speed test shows gauges.
+                    vm.noteOpened(tool.id)
                     screen = when {
                         tool.category == "shell" -> Screen.Terminal()
                         tool.id == "speedtest" -> Screen.Speed(tool)

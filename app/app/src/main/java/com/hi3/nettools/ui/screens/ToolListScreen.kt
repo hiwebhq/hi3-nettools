@@ -1,7 +1,9 @@
 package com.hi3.nettools.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Dns
@@ -50,8 +53,10 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Terminal
@@ -97,11 +102,17 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val CATEGORY_ORDER = listOf(
-    "discovery" to "Discovery",
-    "mapping" to "Mapping",
-    "diagnostics" to "Diagnostics",
-    "analysis" to "Analysis",
+// Home-grid groups, in display order. These are a presentation choice, keyed by
+// tool id in displayGroup(), and deliberately independent of the engine's own
+// category field (which still drives routing and the safety gate). Both engines
+// stay untouched, so network mode groups identically.
+val CATEGORY_ORDER = listOf(
+    "lan" to "My Network",
+    "domains" to "DNS & Domains",
+    "web" to "Web & Services",
+    "internet" to "Internet",
+    "utility" to "Utilities",
+    "analysis" to "AI",
     "shell" to "Shell",
     "packet" to "Packet",
     "capture" to "Capture",
@@ -110,8 +121,43 @@ private val CATEGORY_ORDER = listOf(
     "system" to "System",
 )
 
-/** Categories folded under the "Advanced" divider on the home grid. */
+/** Groups folded under the "Advanced" divider on the home grid. */
 private val ADVANCED_CATEGORIES = setOf("packet", "capture", "mitm", "exploit")
+
+/** Which home-grid group a tool belongs to (presentation only, by id). Advanced
+ *  and engine-only tools fall through to their engine category. */
+fun displayGroup(tool: Tool): String = when (tool.id) {
+    "netinfo", "ping", "discover", "portscan", "traceroute",
+    "inventory", "services", "netwatch", "wifi" -> "lan"
+    "dns", "dnsprop", "whois", "email", "asn", "ripe" -> "domains"
+    "http", "tls", "fingerprint", "vulnscan" -> "web"
+    "speedtest", "inetcheck", "outages" -> "internet"
+    "wol" -> "utility"
+    "assess" -> "analysis"
+    "ssh" -> "shell"
+    else -> tool.category
+}
+
+/** Short tile label for ids whose engine name wraps awkwardly in the grid. */
+fun tileLabel(tool: Tool): String = when (tool.id) {
+    "vulnscan" -> "Vuln Scan"
+    "ripe" -> "Looking Glass"
+    "asn" -> "ASN Lookup"
+    "discover" -> "Discover"
+    "inventory" -> "Inventory"
+    "services" -> "Services"
+    "fingerprint" -> "Banners"
+    "bruteforce" -> "Cred Brute"
+    "msf" -> "Metasploit"
+    "outages" -> "Outages"
+    "dnsprop" -> "Propagation"
+    "email" -> "Email Sec"
+    "tls" -> "TLS Cert"
+    "netwatch" -> "Net Watch"
+    "inetcheck" -> "Net Check"
+    "netinfo" -> "Net Info"
+    else -> tool.name
+}
 
 fun riskColor(danger: String): Color = when (danger) {
     "offensive" -> Risk.offensive
@@ -175,9 +221,24 @@ private fun ToolGrid(
     onOpen: (Tool) -> Unit,
     onOpenWith: (String, Map<String, String>) -> Unit,
 ) {
-    val byCat = vm.toolsByCategory()
+    var query by remember { mutableStateOf("") }
+    val visible = vm.visibleTools()
+    val byGroup = visible.groupBy { displayGroup(it) }
     val fullSpan: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan =
         { GridItemSpan(maxLineSpan) }
+
+    val q = query.trim().lowercase()
+    val searching = q.isNotEmpty()
+    val matches = if (!searching) emptyList() else visible.filter {
+        it.name.lowercase().contains(q) || it.id.lowercase().contains(q) ||
+            it.summary.lowercase().contains(q)
+    }
+
+    // Favorites and recents, resolved to the currently-visible tools and de-duplicated.
+    val byId = visible.associateBy { it.id }
+    val favorites = vm.favoriteIds().mapNotNull { byId[it] }
+    val recents = vm.recentIds().mapNotNull { byId[it] }.filter { it.id !in vm.favoriteIds() }.take(6)
+
     var advancedShown = false
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
@@ -187,19 +248,67 @@ private fun ToolGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = fullSpan) { EngineBar(vm) }
+        item(span = fullSpan) { SearchBar(query) { query = it } }
+
+        if (searching) {
+            item(span = fullSpan) { CategoryHeader("${matches.size} result" + if (matches.size == 1) "" else "s") }
+            if (matches.isEmpty())
+                item(span = fullSpan) {
+                    Text("No tool matches “$query”.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                }
+            items(matches, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen) }
+            return@LazyVerticalGrid
+        }
+
         if (vm.aiEnabled) item(span = fullSpan) { AskBar(vm, onOpenWith) }
+
+        if (favorites.isNotEmpty()) {
+            item(span = fullSpan) { CategoryHeader("Favorites") }
+            items(favorites, key = { "fav-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen) }
+        }
+        if (recents.isNotEmpty()) {
+            item(span = fullSpan) { CategoryHeader("Recent") }
+            items(recents, key = { "rec-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen) }
+        }
+        if (favorites.isEmpty())
+            item(span = fullSpan) {
+                Text("Tip: hold any tool to pin it here.",
+                    color = MaterialTheme.colorScheme.outline, fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+            }
+
         CATEGORY_ORDER.forEach { (key, label) ->
-            val tools = byCat[key].orEmpty()
+            val tools = byGroup[key].orEmpty()
             if (tools.isNotEmpty()) {
                 if (key in ADVANCED_CATEGORIES && !advancedShown) {
                     advancedShown = true
                     item(span = fullSpan) { AdvancedDivider() }
                 }
                 item(span = fullSpan) { CategoryHeader(label) }
-                items(tools, key = { it.id }) { tool -> ToolTile(tool, onOpen) }
+                items(tools, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen) }
             }
         }
     }
+}
+
+@Composable
+private fun SearchBar(query: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        placeholder = { Text("Search tools", fontSize = 13.sp) },
+        singleLine = true,
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(20.dp)) },
+        trailingIcon = {
+            if (query.isNotEmpty())
+                IconButton(onClick = { onChange("") }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Clear", Modifier.size(18.dp))
+                }
+        },
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
 }
 
 /** The natural-language command bar: type a request, Claude maps it to a tool
@@ -281,18 +390,30 @@ private fun AdvancedDivider() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ToolTile(tool: Tool, onOpen: (Tool) -> Unit) {
+private fun ToolTile(tool: Tool, vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
     // One consistent accent for every tile icon (the theme's blue). Risk is conveyed
     // by the Advanced grouping and the detail-screen badge + safety gate, not by color.
     val tint = if (tool.available) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.outline
+    val context = LocalContext.current
+    val pinned = vm.isFavorite(tool.id)
     Surface(
-        onClick = { onOpen(tool) },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant
             .copy(alpha = if (tool.available) 1f else 0.4f),
-        modifier = Modifier.aspectRatio(1f),
+        modifier = Modifier.aspectRatio(1f).combinedClickable(
+            onClick = { onOpen(tool) },
+            onLongClick = {
+                vm.toggleFavorite(tool.id)
+                android.widget.Toast.makeText(
+                    context,
+                    if (pinned) "Unpinned ${tool.name}" else "Pinned ${tool.name}",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
+        ),
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(
@@ -303,14 +424,18 @@ private fun ToolTile(tool: Tool, onOpen: (Tool) -> Unit) {
                 Icon(toolIcon(tool.id), tool.name, tint = tint, modifier = Modifier.size(30.dp))
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    tool.name,
+                    tileLabel(tool),
                     color = if (tool.available) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.outline,
                     fontSize = 12.sp, lineHeight = 14.sp,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (tool.needsRoot && tool.available) {
+            if (pinned) {
+                Icon(Icons.Filled.Star, "pinned",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(13.dp))
+            } else if (tool.needsRoot && tool.available) {
                 Text("root", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp))
             }

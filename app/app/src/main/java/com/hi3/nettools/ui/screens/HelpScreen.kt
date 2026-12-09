@@ -30,26 +30,12 @@ import androidx.compose.ui.unit.sp
 import com.hi3.nettools.model.Tool
 import com.hi3.nettools.ui.NettoolsViewModel
 
-/** Category keys in reading order, with their display labels. */
-private val HELP_ORDER = listOf(
-    "discovery" to "Discovery",
-    "mapping" to "Mapping",
-    "diagnostics" to "Diagnostics",
-    "analysis" to "Analysis",
-    "shell" to "Shell",
-    "packet" to "Packet",
-    "capture" to "Capture",
-    "mitm" to "MITM",
-    "exploit" to "Exploit",
-    "system" to "System",
-)
-
 /** A full help index: every module, grouped by category, with its description.
  *  Descriptions come from the same tool registry that drives the app and CLI,
  *  so there is one source of truth. Tap a module to open it. */
 @Composable
 fun HelpScreen(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
-    val byCat = vm.toolsByCategory()
+    val byCat = vm.visibleTools().groupBy { displayGroup(it) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
@@ -72,7 +58,7 @@ fun HelpScreen(vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
                 Spacer(Modifier.height(6.dp))
             }
         }
-        HELP_ORDER.forEach { (key, label) ->
+        CATEGORY_ORDER.forEach { (key, label) ->
             val tools = byCat[key].orEmpty()
             if (tools.isNotEmpty()) {
                 item {

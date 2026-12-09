@@ -17,6 +17,18 @@ class Prefs(context: Context) {
         get() = ParamPreset.listFromJson(sp.getString("param_presets", "") ?: "")
         set(v) = sp.edit().putString("param_presets", ParamPreset.listToJson(v)).apply()
 
+    /** Pinned tool ids, shown in a Favorites group at the top of the home grid. */
+    var favorites: List<String>
+        get() = (sp.getString("favorites", "") ?: "")
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("favorites", v.joinToString(",")).apply()
+
+    /** Recently opened tool ids, most recent first (capped), for quick re-access. */
+    var recents: List<String>
+        get() = (sp.getString("recents", "") ?: "")
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("recents", v.take(RECENTS_CAP).joinToString(",")).apply()
+
     var baseUrl: String
         get() = sp.getString("base_url", DEFAULT_URL) ?: DEFAULT_URL
         set(v) = sp.edit().putString("base_url", v.trim().trimEnd('/')).apply()
@@ -50,5 +62,6 @@ class Prefs(context: Context) {
         // Engine running in Termux on this device listens here by default.
         const val DEFAULT_URL = "http://127.0.0.1:8787"
         const val DEFAULT_ASSESS_MODEL = "claude-haiku-5-5"
+        const val RECENTS_CAP = 6
     }
 }
