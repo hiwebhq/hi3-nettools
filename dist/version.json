@@ -1,7 +1,7 @@
 {
-  "versionCode": 57,
-  "versionName": "0.55.0",
+  "versionCode": 58,
+  "versionName": "0.56.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "a238b213370706c994b0ac555ca3d1d48d4b541ae9d8d8d07e32d951bffe6bda",
-  "notes": "v0.55.0: unified three-dot overflow menu in the header, reachable from every top-level screen, with Settings, Help, About, a new Privacy policy page, and a red Power off that fully closes the app and drops it from recents. The Privacy policy page explains that the app runs on-device with no account or tracking, keeps what you create on the phone, reaches out only to targets you choose, and sends result text to the AI provider only when you enable the assist with your own key."
+  "sha256": "4cf2cb03bf7a9c5507b33fc2c612e665ac2a848a0b92595db445d2fe33cf24b9",
+  "notes": "v0.56.0: moved the red power button onto the header bar, just left of the three-dot menu, and removed the reload icon. The header now reads, left to right: search, help, power, and the overflow menu (Settings, Help, About, Privacy policy). The power button closes every screen, drops the app from recents, and ends the process."
 }

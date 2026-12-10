@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -160,8 +159,9 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 },
                 title = { BrandTitle(onClick = { screen = Screen.About }) },
                 actions = {
-                    // Search jumps to any tool from any top-level screen. Help and Reload
-                    // stay on Home only. Network/History/Settings now live in the bottom bar.
+                    // Header order, left to right: Search, Help, Power, overflow. Search stays
+                    // on all top-level screens; Help stays on Home. Power and the overflow menu
+                    // show on every top-level screen. Network/History/Settings live in the bottom bar.
                     if (screen.isTopLevel()) {
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Default.Search, contentDescription = "Search tools")
@@ -171,13 +171,21 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                         IconButton(onClick = { screen = Screen.Help }) {
                             Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
                         }
-                        IconButton(onClick = { vm.refresh() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reload")
-                        }
                     }
-                    // Overflow menu: a single hub for the secondary destinations, reachable
-                    // from every top-level screen, plus a power item that fully exits the app.
                     if (screen.isTopLevel()) {
+                        // Power: close every screen, drop the task from recents, then end the
+                        // process so nothing lingers in the background.
+                        IconButton(onClick = {
+                            activity?.finishAndRemoveTask()
+                            kotlin.system.exitProcess(0)
+                        }) {
+                            Icon(
+                                Icons.Default.PowerSettingsNew, contentDescription = "Power off",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        // Overflow menu: a single hub for the secondary destinations, reachable
+                        // from every top-level screen.
                         Box {
                             IconButton(onClick = { menuOpen = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = "More")
@@ -202,23 +210,6 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                                     text = { Text("Privacy policy") },
                                     leadingIcon = { Icon(Icons.Default.PrivacyTip, contentDescription = null) },
                                     onClick = { menuOpen = false; screen = Screen.Privacy },
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Power off", color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.PowerSettingsNew, contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = {
-                                        menuOpen = false
-                                        // Close every activity, drop the task from recents, then
-                                        // end the process so nothing lingers in the background.
-                                        activity?.finishAndRemoveTask()
-                                        kotlin.system.exitProcess(0)
-                                    },
                                 )
                             }
                         }
