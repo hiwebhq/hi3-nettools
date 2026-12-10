@@ -314,6 +314,17 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.52
+
+- ✅ Throughput test (standalone, native), under Internet on the home grid. Opens a TCP
+  connection to a far-end host and measures throughput for a few seconds, either sending
+  (upload) or receiving (download). It reports the average and peak rate on a gauge, the
+  bytes transferred, the duration, and a per-interval rate series. This is a raw TCP stream
+  rather than the full iperf3 control protocol, so it pairs with any plain TCP listener: run
+  `nc -l 5201 </dev/zero` on the far end for a download test, or `nc -l 5201 >/dev/null` for
+  an upload test. Verified on an emulator against an `nc` listener: a download read about
+  291 Mbps average (335 peak, 104 MB in three seconds) and an upload wrote about 199 Mbps.
+
 ## Status: v0.51
 
 - ✅ SNMP Browser (standalone, native). Polls a device with SNMP v1 or v2c over UDP 161,

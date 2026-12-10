@@ -1,7 +1,7 @@
 {
-  "versionCode": 53,
-  "versionName": "0.51.0",
+  "versionCode": 54,
+  "versionName": "0.52.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "b7c594bd164a472c8865d23505b6407748d5657f391be04f0f97203ae5800d9e",
-  "notes": "v0.51.0: SNMP Browser. Poll a device over SNMP v1/v2c (UDP 161) for the system group (description, uptime, name, contact, location), walk the interface table (name, status, speed), dump any OID subtree, or get a single OID. Native, no root."
+  "sha256": "41e12b8b2f27936e23727c9435e9fde8e43186bf0c951655d98d188e6ab597c8",
+  "notes": "v0.52.0: Throughput test (iPerf-style). Measure raw TCP throughput to a listener, upload or download, with an average/peak gauge, bytes transferred, and a per-interval rate series. Point it at a plain TCP listener (for example 'nc -l 5201 </dev/zero' for download or 'nc -l 5201 >/dev/null' for upload). Native, no root."
 }

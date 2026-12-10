@@ -69,7 +69,7 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
-        add(subnetCalc()); add(dhcpInspect()); add(reachMatrix()); add(snmpBrowse())
+        add(subnetCalc()); add(dhcpInspect()); add(reachMatrix()); add(snmpBrowse()); add(throughput())
         add(asnLookup()); add(ripeLookingGlass())
         add(emailSecurity())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
@@ -1339,6 +1339,100 @@ class NativeEngine(private val context: Context) {
             vTable(listOf("Host", "Port", "State", "Time"), rows, title = "Reachability", tones = tones))
     }
 
+    private fun throughput() = NativeTool(
+        spec = tool("iperf", "Throughput", "diagnostics", "active",
+            "Measure raw TCP throughput to a listener, up or down.",
+            doc = "Opens a TCP connection to a host and measures throughput for a few seconds, " +
+                "either sending ('upload') or receiving ('download'). Point it at any plain TCP " +
+                "listener: for an upload test run 'nc -l 5201 >/dev/null' on the far end, for a " +
+                "download test run 'nc -l 5201 </dev/zero'. It reports the average and peak " +
+                "rate, bytes transferred, and a per-interval series. Native, no root. This is a " +
+                "raw TCP stream, not the full iperf3 control protocol, so it works against a " +
+                "simple listener rather than an 'iperf3 -s' server.",
+            params = listOf(
+                p("host", required = true, help = "Far-end IP or hostname.", ph = "10.0.8.50"),
+                p("port", "int", default = "5201", help = "TCP port of the listener."),
+                p("direction", "choice", default = "download",
+                    choices = listOf("download", "upload"), help = "Receive or send."),
+                p("seconds", "int", default = "5", help = "Test duration (1-30)."),
+            )),
+    ) { pr ->
+        val host = pr["host"].orEmpty().trim()
+        if (host.isBlank()) { err("host is required"); return@NativeTool }
+        val port = pr["port"]?.toIntOrNull() ?: 5201
+        val dir = pr["direction"]?.ifBlank { "download" } ?: "download"
+        val secs = (pr["seconds"]?.toIntOrNull() ?: 5).coerceIn(1, 30)
+        val durNanos = secs * 1_000_000_000L
+        line("connecting to $host:$port …")
+        try {
+            Socket().use { sock ->
+                sock.tcpNoDelay = true
+                sock.connect(InetSocketAddress(host, port), 5000)
+                line("connected, $dir for ${secs}s")
+                val buf = ByteArray(65536)
+                var total = 0L; var lastTotal = 0L
+                val samples = ArrayList<Double>()
+                val start = System.nanoTime(); var lastMark = start
+                if (dir == "upload") {
+                    java.util.Random().nextBytes(buf)
+                    val os = sock.getOutputStream()
+                    while (System.nanoTime() - start < durNanos) {
+                        os.write(buf); total += buf.size
+                        val now = System.nanoTime()
+                        if (now - lastMark >= 500_000_000L) {
+                            val mbps = (total - lastTotal) * 8.0 / ((now - lastMark) / 1e9) / 1e6
+                            samples.add(mbps); line("${"%.1f".format(mbps)} Mbps")
+                            lastMark = now; lastTotal = total
+                        }
+                        currentCoroutineContext().ensureActive()
+                    }
+                    os.flush()
+                } else {
+                    runCatching {
+                        sock.getOutputStream().apply { write("GET\n".toByteArray()); flush() }
+                    }
+                    val ins = sock.getInputStream()
+                    while (System.nanoTime() - start < durNanos) {
+                        val n = ins.read(buf); if (n < 0) break
+                        total += n
+                        val now = System.nanoTime()
+                        if (now - lastMark >= 500_000_000L) {
+                            val mbps = (total - lastTotal) * 8.0 / ((now - lastMark) / 1e9) / 1e6
+                            samples.add(mbps); line("${"%.1f".format(mbps)} Mbps")
+                            lastMark = now; lastTotal = total
+                        }
+                        currentCoroutineContext().ensureActive()
+                    }
+                }
+                val elapsed = (System.nanoTime() - start) / 1e9
+                if (total == 0L) {
+                    err("connected but moved no data. For download run 'nc -l $port </dev/zero'; " +
+                        "for upload run 'nc -l $port >/dev/null'.")
+                    return@NativeTool
+                }
+                val avg = total * 8.0 / elapsed / 1e6
+                val peak = samples.maxOrNull() ?: avg
+                val gmax = maxOf(10.0, Math.ceil(peak / 10.0) * 10.0)
+                resultView("avg ${"%.1f".format(avg)} Mbps $dir",
+                    vGauge("Mbps", (avg * 10).toLong() / 10.0, gmax,
+                        listOf(vZone(gmax, "good")),
+                        caption = "average over ${"%.1f".format(elapsed)}s",
+                        title = "Throughput (${dir})"),
+                    vStats(
+                        vStat("Average", "${"%.1f".format(avg)} Mbps"),
+                        vStat("Peak", "${"%.1f".format(peak)} Mbps"),
+                        vStat("Transferred", humanBytes(total)),
+                        vStat("Duration", "${"%.1f".format(elapsed)}s"),
+                    ),
+                    vSpark("Rate per 0.5s (Mbps)", samples, caption = "instantaneous throughput"))
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            err("could not connect to $host:$port within 5s. Is a listener running there?")
+        } catch (e: Exception) {
+            err("${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
     private fun snmpBrowse() = NativeTool(
         spec = tool("snmp", "SNMP Browser", "mapping", "active",
             "Poll a device over SNMP for system info, interfaces, or any OID subtree.",
@@ -2469,7 +2563,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.51.0-native"
+        const val VERSION = "0.52.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2683,6 +2777,14 @@ private fun engineOnly(id: String, name: String, category: String, danger: Strin
         missing = listOf("network engine"), params = emptyList())
 
 // ---- offensive-tool helpers (forge / bruteforce) --------------------------
+
+/** A byte count as a compact human string, e.g. 1572864 -> "1.5 MB". */
+private fun humanBytes(n: Long): String = when {
+    n >= 1L shl 30 -> "%.2f GB".format(n / 1.073741824e9)
+    n >= 1L shl 20 -> "%.1f MB".format(n / 1.048576e6)
+    n >= 1L shl 10 -> "%.0f KB".format(n / 1024.0)
+    else -> "$n B"
+}
 
 /** A bits-per-second rate as a compact human string, e.g. 1000000000 -> "1.0 Gbps". */
 private fun fmtBps(bps: Long): String = when {

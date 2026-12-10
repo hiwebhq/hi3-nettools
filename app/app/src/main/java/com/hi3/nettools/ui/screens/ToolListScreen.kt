@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Send
@@ -135,7 +136,7 @@ fun displayGroup(tool: Tool): String = when (tool.id) {
     "snmp" -> "lan"
     "dns", "whois", "email", "asn", "ripe" -> "domains"
     "http", "tls", "fingerprint", "vulnscan" -> "web"
-    "speedtest", "inetcheck", "outages" -> "internet"
+    "speedtest", "inetcheck", "outages", "iperf" -> "internet"
     "wol", "subnet", "dhcp", "reach" -> "utility"
     "assess" -> "analysis"
     "ssh" -> "shell"
@@ -162,6 +163,7 @@ fun tileLabel(tool: Tool): String = when (tool.id) {
     "subnet" -> "Subnet Calc"
     "reach" -> "Reachability"
     "snmp" -> "SNMP"
+    "iperf" -> "Throughput"
     else -> tool.name
 }
 
@@ -190,6 +192,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "dhcp" -> Icons.Filled.SettingsEthernet
     "reach" -> Icons.Filled.Checklist
     "snmp" -> Icons.Filled.Router
+    "iperf" -> Icons.Filled.SwapVert
     "assess" -> Icons.Filled.AutoAwesome
     "ssh" -> Icons.Filled.Terminal
     "services" -> Icons.Filled.DeviceHub
