@@ -1,7 +1,7 @@
 {
-  "versionCode": 56,
-  "versionName": "0.54.0",
+  "versionCode": 57,
+  "versionName": "0.55.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "aed9dcda350afbd66ea2d9b880ac2986de7bc3f34da76a9f4a35c1cc75b28684",
-  "notes": "v0.54.0: deeper native vulnerability assessment. New depth control (quick/standard/thorough). Thorough mode actively probes whether a flagged data store (Redis, Memcached, Elasticsearch, Docker, CouchDB, etcd) answers with no authentication, checks risky HTTP methods (TRACE/PUT/DELETE), and looks for sensitive paths (.git, .env, server-status, actuator). More exposed-service ports and version CVE signatures, extra HTTP security-header checks, and richer TLS cert hygiene (self-signed, weak key, weak hash, name mismatch)."
+  "sha256": "a238b213370706c994b0ac555ca3d1d48d4b541ae9d8d8d07e32d951bffe6bda",
+  "notes": "v0.55.0: unified three-dot overflow menu in the header, reachable from every top-level screen, with Settings, Help, About, a new Privacy policy page, and a red Power off that fully closes the app and drops it from recents. The Privacy policy page explains that the app runs on-device with no account or tracking, keeps what you create on the phone, reaches out only to targets you choose, and sends result text to the AI provider only when you enable the assist with your own key."
 }

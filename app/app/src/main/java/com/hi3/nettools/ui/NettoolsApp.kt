@@ -22,9 +22,15 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -67,6 +74,7 @@ import com.hi3.nettools.ui.screens.HelpScreen
 import com.hi3.nettools.ui.screens.HistoryEntryScreen
 import com.hi3.nettools.ui.screens.HistoryScreen
 import com.hi3.nettools.ui.screens.NetworkScreen
+import com.hi3.nettools.ui.screens.PrivacyScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
@@ -85,6 +93,7 @@ private sealed interface Screen {
     data object Capture : Screen
     data object Settings : Screen
     data object About : Screen
+    data object Privacy : Screen
     data object Help : Screen
     data object Network : Screen
     data object History : Screen
@@ -102,6 +111,9 @@ private fun Screen.isTopLevel(): Boolean =
 fun NettoolsApp(vm: NettoolsViewModel) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var searchOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    // The host Activity, so the power item can fully close the app and drop it from recents.
+    val activity = LocalContext.current as? android.app.Activity
 
     // Open a tool, routing the few tools that have a purpose-built screen (SSH is
     // interactive, speed test shows gauges, wifi/capture have their own views) and
@@ -163,6 +175,54 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload")
                         }
                     }
+                    // Overflow menu: a single hub for the secondary destinations, reachable
+                    // from every top-level screen, plus a power item that fully exits the app.
+                    if (screen.isTopLevel()) {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    onClick = { menuOpen = false; screen = Screen.Settings },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Help") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+                                    onClick = { menuOpen = false; screen = Screen.Help },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("About") },
+                                    leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                    onClick = { menuOpen = false; screen = Screen.About },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Privacy policy") },
+                                    leadingIcon = { Icon(Icons.Default.PrivacyTip, contentDescription = null) },
+                                    onClick = { menuOpen = false; screen = Screen.Privacy },
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Power off", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.PowerSettingsNew, contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        // Close every activity, drop the task from recents, then
+                                        // end the process so nothing lingers in the background.
+                                        activity?.finishAndRemoveTask()
+                                        kotlin.system.exitProcess(0)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
@@ -210,6 +270,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Capture -> CaptureScreen()
                 is Screen.Settings -> SettingsScreen(vm, onDone = { screen = Screen.Home })
                 is Screen.About -> AboutScreen(vm)
+                is Screen.Privacy -> PrivacyScreen()
                 is Screen.Help -> HelpScreen(vm, onOpen = { tool -> screen = Screen.Detail(tool) })
                 is Screen.Network -> NetworkScreen(vm, onOpenWith = openWith)
                 is Screen.History -> HistoryScreen(vm, onOpenEntry = { screen = Screen.HistoryView(it) })

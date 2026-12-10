@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.55
+
+- ✅ Unified header overflow menu. A three-dot menu in the top right, reachable from every
+  top-level screen (Tools, Network, History, Settings), gathers the secondary destinations
+  in one place: Settings, Help, About, and a new Privacy policy page. At the bottom, a red
+  Power off item closes every screen, drops the app from recents, and ends the process so
+  nothing lingers in the background. This matches the overflow-and-power pattern in the other
+  Hi3 apps. The Privacy policy page states plainly that the app runs on the device with no
+  account and no tracking, keeps what you create on the phone, reaches out only to the targets
+  you choose, uses a generic client name for the few tools that query public services, and
+  sends result text to the AI provider only when you turn the assist on with your own key.
+
 ## Status: v0.54
 
 - ✅ Deeper native vulnerability assessment. The Vulnerability Scan gains a depth control:
