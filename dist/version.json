@@ -1,7 +1,7 @@
 {
-  "versionCode": 47,
-  "versionName": "0.45.0",
+  "versionCode": 48,
+  "versionName": "0.46.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "ea7f8a538bff575fed01418c15834cbb89ac7295fc86220d40780a2a62d4e37b",
-  "notes": "v0.45.0: Internet Outages map handoff (Regions drill, Open on IODA) + headline and legend"
+  "sha256": "052dd20def0ae274eae4854e6d0146dbacd8fd06d188a495a65076f43d9da956",
+  "notes": "v0.46.0: persistent bottom nav (Tools/Network/History/Settings) and global tool search; decluttered top bar."
 }

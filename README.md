@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.46
+
+- ✅ Navigation overhaul. A persistent bottom navigation bar now carries the four
+  top-level destinations (Tools, Network, History, Settings), so the map, run history
+  and settings are one tap away from anywhere instead of hidden behind top-bar icons
+  that only showed on the home screen. The top bar is decluttered to Search, Help and
+  Reload. A new global tool search opens from any top-level screen: it autofocuses,
+  filters every tool live by name, id, summary or category, and opens the pick straight
+  into its screen. Drill-down screens hide the bottom bar and show a back arrow as before.
+  Verified on an emulator: the four tabs switch and show their selected state, search
+  "tls" matched TLS Certificate and Vulnerability Scan, and tapping a result opened the tool.
+
 ## Status: v0.45
 
 - ✅ Internet Outages map, interactive. The outages world map now does more than show
