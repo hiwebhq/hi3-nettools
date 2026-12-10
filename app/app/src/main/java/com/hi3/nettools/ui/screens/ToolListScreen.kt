@@ -221,6 +221,7 @@ private fun ToolGrid(
     var query by remember { mutableStateOf("") }
     val visible = vm.visibleTools()
     val byGroup = visible.groupBy { displayGroup(it) }
+    val badges = vm.tileBadges()
     val fullSpan: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan =
         { GridItemSpan(maxLineSpan) }
 
@@ -245,6 +246,7 @@ private fun ToolGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = fullSpan) { EngineBar(vm) }
+        if (!vm.onboarded && !searching) item(span = fullSpan) { OnboardingCard(vm) }
         item(span = fullSpan) { SearchBar(query) { query = it } }
 
         if (searching) {
@@ -255,7 +257,7 @@ private fun ToolGrid(
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                         modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                 }
-            items(matches, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen) }
+            items(matches, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen, badges[tool.id]) }
             return@LazyVerticalGrid
         }
 
@@ -263,11 +265,11 @@ private fun ToolGrid(
 
         if (favorites.isNotEmpty()) {
             item(span = fullSpan) { CategoryHeader("Favorites") }
-            items(favorites, key = { "fav-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen) }
+            items(favorites, key = { "fav-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen, badges[tool.id]) }
         }
         if (recents.isNotEmpty()) {
             item(span = fullSpan) { CategoryHeader("Recent") }
-            items(recents, key = { "rec-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen) }
+            items(recents, key = { "rec-${it.id}" }) { tool -> ToolTile(tool, vm, onOpen, badges[tool.id]) }
         }
         if (favorites.isEmpty())
             item(span = fullSpan) {
@@ -284,7 +286,7 @@ private fun ToolGrid(
                     item(span = fullSpan) { AdvancedDivider() }
                 }
                 item(span = fullSpan) { CategoryHeader(label) }
-                items(tools, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen) }
+                items(tools, key = { it.id }) { tool -> ToolTile(tool, vm, onOpen, badges[tool.id]) }
             }
         }
     }
@@ -389,7 +391,7 @@ private fun AdvancedDivider() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ToolTile(tool: Tool, vm: NettoolsViewModel, onOpen: (Tool) -> Unit) {
+private fun ToolTile(tool: Tool, vm: NettoolsViewModel, onOpen: (Tool) -> Unit, badge: String? = null) {
     // One consistent accent for every tile icon (the theme's blue). Risk is conveyed
     // by the Advanced grouping and the detail-screen badge + safety gate, not by color.
     val tint = if (tool.available) MaterialTheme.colorScheme.primary
@@ -440,6 +442,65 @@ private fun ToolTile(tool: Tool, vm: NettoolsViewModel, onOpen: (Tool) -> Unit) 
                 Icon(Icons.Filled.CloudOff, "needs network engine",
                     tint = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(13.dp))
+            }
+            // Last-run count from history (e.g. "9 open", "2 high"), or "!" for a failure.
+            if (badge != null && tool.available) {
+                val isErr = badge == "!"
+                Surface(
+                    shape = RoundedCornerShape(7.dp),
+                    color = if (isErr) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+                ) {
+                    Text(
+                        badge,
+                        color = if (isErr) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                        fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The first-run "start here" card on the home grid. Dismissed for good via its button.
+ * Orients a new user: pick an engine mode, run Discover first, hold a tile to pin it.
+ */
+@Composable
+private fun OnboardingCard(vm: NettoolsViewModel) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Welcome to Hi3-NetTools",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Your network engineer in your pocket. A few pointers to start:\n" +
+                    "•  The bar above shows your mode. Standalone runs on this phone, no " +
+                    "server needed; Network uses a remote engine. Switch it in Settings.\n" +
+                    "•  New here? Start with Discover to map your subnet, then tap any host " +
+                    "to scan or connect to it.\n" +
+                    "•  Hold any tool to pin it to Favorites. Search up top, or the bottom bar " +
+                    "for the live network map, run history and settings.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.5.sp, lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(onClick = { vm.dismissOnboarding() }) { Text("Got it") }
             }
         }
     }

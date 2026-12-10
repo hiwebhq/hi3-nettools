@@ -24,6 +24,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Matches "<n> <noun>" in a run summary, for the home-grid count badges. */
+private val BADGE_RE =
+    Regex("""(\d+)\s+(open|high|hosts?|records?|devices?|risky|found|up|online)\b""",
+        RegexOption.IGNORE_CASE)
+
 /** Holds all UI state and bridges Compose to the active [Engine] (network or native). */
 class NettoolsViewModel(
     private val prefs: Prefs,
@@ -42,6 +47,7 @@ class NettoolsViewModel(
     var assessApiKey by mutableStateOf(prefs.anthropicApiKey); private set
     var assessModel by mutableStateOf(prefs.assessModel); private set
     var aiEnabled by mutableStateOf(prefs.aiEnabled); private set
+    var onboarded by mutableStateOf(prefs.onboarded); private set
     var load by mutableStateOf<Load>(Load.Loading); private set
     var version by mutableStateOf(""); private set
     var tools by mutableStateOf<List<Tool>>(emptyList()); private set
@@ -269,6 +275,37 @@ class NettoolsViewModel(
     private var lastRunParams: Map<String, String> = emptyMap()
 
     fun history(): List<com.hi3.nettools.data.HistoryEntry> { historyVersion; return prefs.history }
+
+    fun dismissOnboarding() { onboarded = true; prefs.onboarded = true }
+
+    /**
+     * A short count badge per tool id for the home grid, derived from each tool's most
+     * recent run: the first "<n> <noun>" in its summary (open ports, high findings, hosts,
+     * records, devices up, …), or "!" for a failed run. Tools with no countable last result
+     * get no badge. Reactive via historyVersion.
+     */
+    fun tileBadges(): Map<String, String> {
+        historyVersion
+        val out = HashMap<String, String>()
+        for (e in prefs.history) {
+            if (out.containsKey(e.tool)) continue   // history is newest-first; keep the latest
+            val badge = when {
+                e.status == "error" -> "!"
+                else -> BADGE_RE.find(e.summary)?.let { m ->
+                    val n = m.groupValues[1]
+                    val noun = when (m.groupValues[2].lowercase().trimEnd('s')) {
+                        "open" -> "open"; "high" -> "high"; "host" -> "hosts"
+                        "record" -> "rec"; "device" -> "dev"; "risky" -> "risky"
+                        "found" -> "found"; "up" -> "up"; "online" -> "up"
+                        else -> m.groupValues[2].lowercase()
+                    }
+                    "$n $noun"
+                }
+            }
+            if (badge != null) out[e.tool] = badge
+        }
+        return out
+    }
 
     // ---- network map ------------------------------------------------------
     var networkVersion by mutableStateOf(0); private set

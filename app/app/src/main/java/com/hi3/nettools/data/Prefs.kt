@@ -69,6 +69,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("ai_enabled", true)
         set(v) = sp.edit().putBoolean("ai_enabled", v).apply()
 
+    /** Whether the first-run "start here" card on the home grid has been dismissed. */
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) = sp.edit().putBoolean("onboarded", v).apply()
+
     companion object {
         // Engine running in Termux on this device listens here by default.
         const val DEFAULT_URL = "http://127.0.0.1:8787"

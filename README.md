@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.48
+
+- ✅ Onboarding and discovery. A first-run "start here" card now greets a new user on the
+  home grid, with the slogan and three pointers (what the mode bar means, run Discover
+  first, hold a tile to pin it); one tap dismisses it for good. Home tiles carry a small
+  last-run badge drawn from history, so the grid doubles as a dashboard: "9 open" on Port
+  Scan, "4 hosts" on Discover, "2 high" on Vuln Scan, or a red "!" when the last run failed.
+  And opening a greyed-out, engine-only tool (MITM, DNS spoof, credential sniff) now shows
+  a clear "Not available here" banner explaining it needs the network engine and how to
+  switch, instead of a silent dead end. Verified on an emulator: the card dismissed, badges
+  rendered on the tiles, and MITM showed its banner with Run disabled.
+
 ## Status: v0.47
 
 - ✅ Result consistency and polish. Result tables are now sortable: tap a column header

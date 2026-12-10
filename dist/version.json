@@ -1,7 +1,7 @@
 {
-  "versionCode": 49,
-  "versionName": "0.47.0",
+  "versionCode": 50,
+  "versionName": "0.48.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "c14666596cf351bc3d22d5713f25dce63638f3573c0978b4e2142e6d39c7faca",
-  "notes": "v0.47.0: sortable result tables, long-press-to-copy cells, and a unified success/error status card."
+  "sha256": "f1c17ab3433dbb5e7a3196cc302c85d0fe3577cc3d65ffe8887452e9070e97b7",
+  "notes": "v0.48.0: first-run start-here card, last-run count badges on tiles, and an explanation banner on greyed engine-only tools."
 }

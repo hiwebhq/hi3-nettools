@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Share
@@ -218,6 +219,8 @@ fun ToolDetailScreen(
             Text(tool.summary + if (tool.needsRoot) "  (needs root)" else "",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
 
+            if (!tool.available) UnavailableBanner(tool, vm.standalone)
+
             tool.params.forEach { p ->
                 val raw = values[p.name] ?: ""
                 // Show a field's error once it has a non-blank invalid value, or once
@@ -296,6 +299,38 @@ fun ToolDetailScreen(
         }
         ConsolePanel(vm, consoleExpanded, onToggle = { consoleExpanded = !consoleExpanded }) {
             handoffIp = it
+        }
+    }
+}
+
+/**
+ * Explains why a tool is greyed out and cannot run here, shown at the top of its
+ * detail screen: usually it needs the network engine (root-level packet capture or
+ * injection the phone cannot do unrooted), or a missing dependency the engine reports.
+ */
+@Composable
+private fun UnavailableBanner(tool: Tool, standalone: Boolean) {
+    val reason = when {
+        tool.missing.isNotEmpty() -> "Needs: " + tool.missing.joinToString(", ") + "."
+        tool.needsRoot -> "It needs root-level packet access this phone can't provide unrooted."
+        else -> "It isn't available in the current engine."
+    }
+    val fix = if (standalone)
+        "Switch to the network engine in Settings (an engine host with the right privileges)."
+    else "The connected engine is missing what this tool needs."
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CloudOff, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Not available here", color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("$reason $fix", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
         }
     }
 }
