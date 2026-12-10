@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Construction
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Send
@@ -131,7 +134,7 @@ fun displayGroup(tool: Tool): String = when (tool.id) {
     "dns", "whois", "email", "asn", "ripe" -> "domains"
     "http", "tls", "fingerprint", "vulnscan" -> "web"
     "speedtest", "inetcheck", "outages" -> "internet"
-    "wol" -> "utility"
+    "wol", "subnet", "dhcp", "reach" -> "utility"
     "assess" -> "analysis"
     "ssh" -> "shell"
     else -> tool.category
@@ -154,6 +157,8 @@ fun tileLabel(tool: Tool): String = when (tool.id) {
     "netwatch" -> "Net Watch"
     "inetcheck" -> "Net Check"
     "netinfo" -> "Net Info"
+    "subnet" -> "Subnet Calc"
+    "reach" -> "Reachability"
     else -> tool.name
 }
 
@@ -178,6 +183,9 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "tls" -> Icons.Filled.Https
     "whois" -> Icons.Filled.Badge
     "wol" -> Icons.Filled.PowerSettingsNew
+    "subnet" -> Icons.Filled.Calculate
+    "dhcp" -> Icons.Filled.SettingsEthernet
+    "reach" -> Icons.Filled.Checklist
     "assess" -> Icons.Filled.AutoAwesome
     "ssh" -> Icons.Filled.Terminal
     "services" -> Icons.Filled.DeviceHub

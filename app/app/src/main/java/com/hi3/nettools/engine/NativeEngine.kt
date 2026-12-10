@@ -69,6 +69,7 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
+        add(subnetCalc()); add(dhcpInspect()); add(reachMatrix())
         add(asnLookup()); add(ripeLookingGlass())
         add(emailSecurity())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
@@ -1160,6 +1161,184 @@ class NativeEngine(private val context: Context) {
         result("woke $macPretty")
     }
 
+    private fun subnetCalc() = NativeTool(
+        spec = tool("subnet", "Subnet Calculator", "discovery", "safe",
+            "Work out the network, host range, mask, and splits for a CIDR.",
+            doc = "Offline IPv4 subnet math. Give a CIDR like 10.0.8.0/22 and it reports the " +
+                "network and broadcast addresses, the usable host range and count, the subnet " +
+                "mask and wildcard, and a binary view. Set 'split' to a longer prefix to divide " +
+                "the block into equal subnets. Nothing leaves the device.",
+            params = listOf(
+                p("cidr", required = true, help = "Network in CIDR notation.", ph = "10.0.8.0/22"),
+                p("split", "int", help = "Split into subnets of this prefix.", ph = "24"),
+            )),
+    ) { pr ->
+        val raw = pr["cidr"].orEmpty().trim()
+        val m = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:/(\d{1,2}))?$""").find(raw)
+        if (m == null) { err("enter a CIDR like 10.0.8.0/22"); return@NativeTool }
+        val octs = (1..4).map { m.groupValues[it].toInt() }
+        if (octs.any { it > 255 }) { err("each octet must be 0-255"); return@NativeTool }
+        val prefix = m.groupValues[5].ifBlank { "32" }.toInt()
+        if (prefix > 32) { err("prefix must be 0-32"); return@NativeTool }
+        val ip = octs.fold(0L) { acc, o -> (acc shl 8) or o.toLong() }
+        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+        val network = ip and mask
+        val broadcast = network or (mask.inv() and 0xFFFFFFFFL)
+        val wildcard = mask.inv() and 0xFFFFFFFFL
+        fun s(a: Long) = "${(a shr 24) and 0xff}.${(a shr 16) and 0xff}.${(a shr 8) and 0xff}.${a and 0xff}"
+        fun bin(a: Long) = (3 downTo 0).joinToString(".") {
+            ((a shr (it * 8)) and 0xff).toString(2).padStart(8, '0')
+        }
+        val total = 1L shl (32 - prefix)
+        val usable = if (prefix >= 31) total else total - 2
+        val firstHost = if (prefix >= 31) network else network + 1
+        val lastHost = if (prefix >= 31) broadcast else broadcast - 1
+        val cidr = "${s(network)}/$prefix"
+        line("network   $cidr")
+        line("netmask   ${s(mask)}")
+        line("wildcard  ${s(wildcard)}")
+        line("broadcast ${s(broadcast)}")
+        line("range     ${s(firstHost)} - ${s(lastHost)}  ($usable usable)")
+        line("")
+        line("binary")
+        line("  ip   ${bin(ip)}")
+        line("  mask ${bin(mask)}")
+        line("  net  ${bin(network)}")
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vStats(
+            vStat("Usable hosts", usable),
+            vStat("Prefix", "/$prefix"),
+            vStat("Addresses", total),
+        ))
+        blocks.add(vCard("Subnet $cidr", listOf(
+            vField("Network", s(network)),
+            vField("Usable range", if (usable > 0) "${s(firstHost)} - ${s(lastHost)}" else "none"),
+            vField("Broadcast", s(broadcast)),
+            vField("Subnet mask", s(mask)),
+            vField("Wildcard", s(wildcard)),
+            vField("Host bits", "${32 - prefix}"),
+        )))
+        val splitPrefix = pr["split"]?.trim()?.toIntOrNull()
+        if (splitPrefix != null) {
+            if (splitPrefix < prefix || splitPrefix > 32) {
+                line(""); line("; split prefix must be between $prefix and 32")
+            } else {
+                val subCount = 1L shl (splitPrefix - prefix)
+                val step = 1L shl (32 - splitPrefix)
+                val cap = 256L
+                val shown = minOf(subCount, cap)
+                val rows = ArrayList<List<String>>()
+                for (i in 0 until shown) {
+                    val subNet = network + i * step
+                    val subBc = subNet or (step - 1)
+                    val subUsable = if (splitPrefix >= 31) step else step - 2
+                    val lo = if (splitPrefix >= 31) subNet else subNet + 1
+                    val hi = if (splitPrefix >= 31) subBc else subBc - 1
+                    rows.add(listOf("${s(subNet)}/$splitPrefix",
+                        if (subUsable > 0) "${s(lo)} - ${s(hi)}" else "-", s(subBc)))
+                }
+                val title = "Split into $subCount /$splitPrefix subnets" +
+                    if (subCount > cap) " (first $cap shown)" else ""
+                blocks.add(vTable(listOf("Subnet", "Usable range", "Broadcast"), rows,
+                    title = title, ipCol = 0))
+            }
+        }
+        resultView("$cidr: $usable usable host(s)", *blocks.toTypedArray())
+    }
+
+    private fun dhcpInspect() = NativeTool(
+        spec = tool("dhcp", "DHCP Lease", "discovery", "safe",
+            "Show the DHCP lease this device holds: server, gateway, DNS, mask, lease.",
+            doc = "Reads the active DHCP lease the device obtained over Wi-Fi: the DHCP server " +
+                "address, the assigned IP, gateway, DNS servers, subnet mask, and lease time. " +
+                "Useful for spotting a wrong gateway or an unexpected DHCP server. Reads " +
+                "Android's own lease state, so it reports only on a Wi-Fi link and needs no root.",
+            params = listOf()),
+    ) { _ ->
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        @Suppress("DEPRECATION")
+        val d = wifi?.dhcpInfo
+        if (d == null || (d.ipAddress == 0 && d.gateway == 0 && d.serverAddress == 0)) {
+            err("no DHCP lease found. Connect to Wi-Fi; cellular links do not expose a lease.")
+            return@NativeTool
+        }
+        fun f(a: Int) = "${a and 0xff}.${(a shr 8) and 0xff}.${(a shr 16) and 0xff}.${(a shr 24) and 0xff}"
+        val ip = f(d.ipAddress); val gw = f(d.gateway); val server = f(d.serverAddress)
+        val mask = f(d.netmask); val dns1 = f(d.dns1); val dns2 = f(d.dns2)
+        val dnsList = listOf(dns1, dns2).filter { it != "0.0.0.0" }
+        val lease = d.leaseDuration
+        line("assigned IP  $ip")
+        line("DHCP server  $server")
+        line("gateway      $gw")
+        line("subnet mask  $mask")
+        line("dns          ${dnsList.joinToString(", ").ifBlank { "-" }}")
+        line("lease        ${humanSecs(lease)}")
+        val fields = mutableListOf(
+            vField("Assigned IP", ip),
+            vField("DHCP server", server),
+            vField("Gateway", gw),
+            vField("Subnet mask", mask),
+            vField("DNS", dnsList.joinToString(", ").ifBlank { "-" }),
+            vField("Lease time", humanSecs(lease)),
+        )
+        val blocks = ArrayList<JSONObject>()
+        blocks.add(vCard("DHCP lease", fields))
+        if (server != "0.0.0.0" && gw != "0.0.0.0" && server != gw) {
+            blocks.add(vChips("Note", listOf(
+                vChip("DHCP server is not the gateway", "warn")),
+                subtitle = "Normal on many networks, but worth a look if you expected one box."))
+        }
+        resultView("lease from $server, assigned $ip", *blocks.toTypedArray())
+    }
+
+    private fun reachMatrix() = NativeTool(
+        spec = tool("reach", "Reachability", "discovery", "active",
+            "Test TCP reachability to a list of host:port targets at once.",
+            doc = "Opens a TCP connection to each target and reports reachable or not, with the " +
+                "connect time. Targets are one per line or comma separated, each a bare 'host' " +
+                "or 'host:port'. A bare host uses the default port. Native, no root.",
+            params = listOf(
+                p("targets", required = true, help = "Hosts or host:port, one per line.",
+                    ph = "10.0.8.1:443\n10.0.8.1:22\nexample.com:80"),
+                p("port", "int", default = "80", help = "Default port when a target omits one."),
+                p("timeout", "int", default = "3000", help = "Connect timeout per target (ms)."),
+            )),
+    ) { pr ->
+        val defPort = pr["port"]?.toIntOrNull() ?: 80
+        val timeout = pr["timeout"]?.toIntOrNull() ?: 3000
+        val items = splitList(pr["targets"].orEmpty()).distinct()
+        if (items.isEmpty()) { err("enter at least one target"); return@NativeTool }
+        line("testing ${items.size} target(s), ${timeout}ms timeout")
+        data class Res(val host: String, val port: Int, val ok: Boolean, val ms: Long)
+        val results = coroutineScope {
+            items.map { t ->
+                async(Dispatchers.IO) {
+                    val idx = t.lastIndexOf(':')
+                    val (h, pt) = if (idx > 0 && t.substring(idx + 1).toIntOrNull() != null)
+                        Pair(t.substring(0, idx), t.substring(idx + 1).toInt()) else Pair(t, defPort)
+                    val start = System.nanoTime()
+                    val ok = tcpReachable(h, pt, timeout)
+                    Res(h, pt, ok, (System.nanoTime() - start) / 1_000_000)
+                }
+            }.map { it.await() }
+        }
+        results.forEach { line("${if (it.ok) "[ok]" else "[--]"} ${it.host}:${it.port}  ${it.ms}ms") }
+        val okCount = results.count { it.ok }
+        val rows = results.map {
+            listOf(it.host, "${it.port}", if (it.ok) "reachable" else "no route",
+                if (it.ok) "${it.ms} ms" else "-")
+        }
+        val tones = results.map { if (it.ok) "good" else "bad" }
+        resultView("$okCount of ${results.size} reachable",
+            vStats(
+                vStat("Reachable", okCount, if (okCount == results.size) "good" else ""),
+                vStat("Unreachable", results.size - okCount,
+                    if (okCount < results.size) "bad" else ""),
+                vStat("Targets", results.size),
+            ),
+            vTable(listOf("Host", "Port", "State", "Time"), rows, title = "Reachability", tones = tones))
+    }
+
     private fun assess() = NativeTool(
         spec = tool("assess", "AI Assess", "analysis", "safe",
             "Send scan findings to Claude for a plain-English risk assessment.",
@@ -2191,7 +2370,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.49.0-native"
+        const val VERSION = "0.50.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2405,6 +2584,18 @@ private fun engineOnly(id: String, name: String, category: String, danger: Strin
         missing = listOf("network engine"), params = emptyList())
 
 // ---- offensive-tool helpers (forge / bruteforce) --------------------------
+
+/** Seconds as a compact human duration, e.g. 90061 -> "1d 1h". Falls back to seconds. */
+private fun humanSecs(secs: Int): String {
+    if (secs <= 0) return "unknown"
+    val d = secs / 86400; val h = (secs % 86400) / 3600
+    val mnt = (secs % 3600) / 60; val s = secs % 60
+    val parts = buildList {
+        if (d > 0) add("${d}d"); if (h > 0) add("${h}h")
+        if (mnt > 0 && d == 0) add("${mnt}m"); if (s > 0 && d == 0 && h == 0) add("${s}s")
+    }
+    return if (parts.isEmpty()) "${secs}s" else parts.joinToString(" ")
+}
 
 /** Split a comma/newline/whitespace separated list into trimmed, non-empty items. */
 private fun splitList(s: String): List<String> =

@@ -314,6 +314,20 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.50
+
+- ✅ New field utilities for the standalone engine, grouped under Utilities on the home
+  grid. **Subnet Calculator**: offline IPv4 CIDR math, reporting the network and broadcast
+  addresses, the usable host range and count, the subnet mask and wildcard, and a binary
+  view, with an optional split into equal subnets. **DHCP Lease**: reads the active lease
+  the device holds over Wi-Fi (DHCP server, assigned IP, gateway, DNS, subnet mask, and
+  lease time), useful for spotting a wrong gateway or an unexpected server. **Reachability**:
+  tests a list of host:port targets at once and shows reachable or not with the connect
+  time, colored green or red per row. All three are native and need no root. Verified on an
+  emulator: 10.0.8.0/22 computed the correct range and mask and split into four /24s; a
+  reachability run marked 1.1.1.1:443 and 8.8.8.8:53 reachable and 1.1.1.1:22 unreachable;
+  the DHCP tool read the active lease.
+
 ## Status: v0.49
 
 - ✅ Theming and accessibility. The Theme picker gains an Auto option that follows the
