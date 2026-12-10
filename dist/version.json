@@ -1,7 +1,7 @@
 {
-  "versionCode": 55,
-  "versionName": "0.53.0",
+  "versionCode": 56,
+  "versionName": "0.54.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "cb22de2ed440cfe452c6a3d3dccb2d6699c3446358426f94ad6f68ba2a52be9a",
-  "notes": "v0.53.0: Serial Console over USB-OTG. Console into a switch or router through a USB-to-serial adapter (FTDI, CP210x, CH34x, PL2303, CDC-ACM), entirely on-device. Pick the adapter and line settings (baud, framing, parity, line ending), then type at the console. Needs a real adapter on a USB-OTG cable; the terminal UI and adapter detection are verified, the live link is tested in the field."
+  "sha256": "aed9dcda350afbd66ea2d9b880ac2986de7bc3f34da76a9f4a35c1cc75b28684",
+  "notes": "v0.54.0: deeper native vulnerability assessment. New depth control (quick/standard/thorough). Thorough mode actively probes whether a flagged data store (Redis, Memcached, Elasticsearch, Docker, CouchDB, etcd) answers with no authentication, checks risky HTTP methods (TRACE/PUT/DELETE), and looks for sensitive paths (.git, .env, server-status, actuator). More exposed-service ports and version CVE signatures, extra HTTP security-header checks, and richer TLS cert hygiene (self-signed, weak key, weak hash, name mismatch)."
 }

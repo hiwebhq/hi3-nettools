@@ -314,6 +314,23 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.54
+
+- ✅ Deeper native vulnerability assessment. The Vulnerability Scan gains a depth control:
+  quick stops at ports, exposed services, and banners; standard adds TLS and HTTP security
+  headers; thorough additionally runs active checks. In thorough mode it probes whether a
+  flagged data store actually answers with no authentication (Redis PING, Memcached stats,
+  and HTTP checks for Elasticsearch, Docker, CouchDB, and etcd), so an "exposed" note becomes
+  a confirmed finding. It also checks risky HTTP methods (TRACE, PUT, DELETE) and looks for a
+  few sensitive paths, each confirmed by a content signature so a soft 404 does not cause a
+  false hit (.git, .env, server-status, actuator). The port and version-signature tables grew
+  (more data stores and known-CVE banners such as Apache 2.4.49), the header check now covers
+  X-Content-Type-Options, X-Powered-By, and HSTS, and the TLS check adds self-signed, weak key,
+  weak signature hash, and hostname-mismatch findings. Verified on an emulator against staged
+  services: thorough mode confirmed Docker, CouchDB, and Memcached as unauthenticated, flagged
+  TRACE/PUT/DELETE and the exposed paths on a vulnerable web server, matched the Apache 2.4.49
+  banner, and flagged self-signed.badssl.com as self-signed.
+
 ## Status: v0.53
 
 - ✅ Serial Console over USB-OTG (standalone, native), under Shell on the home grid. Consoles

@@ -2304,28 +2304,39 @@ class NativeEngine(private val context: Context) {
             "Assess a host for exposed services, weak TLS, and risky config (native, no root).",
             doc = "A native vulnerability assessment that needs no nmap and no root. It scans " +
                 "the target's ports, reads service banners, and flags findings: exposed or " +
-                "plaintext services (Telnet, FTP, SMB, RDP, VNC, unauthenticated data stores), " +
-                "service versions with known issues, weak TLS (expired, untrusted, or obsolete " +
-                "protocol or cipher), and missing HTTP security headers. Each finding carries a " +
-                "severity and the result ranks them worst first. For the full nmap NSE script " +
-                "set, use the network engine. Authorized targets only.",
+                "plaintext services (Telnet, FTP, SMB, RDP, VNC, and data stores like Redis, " +
+                "MongoDB, Elasticsearch, Docker, CouchDB, etcd), service versions with known " +
+                "CVEs, and weak TLS (expired, self-signed, untrusted, weak key or hash, name " +
+                "mismatch, obsolete protocol or cipher). 'depth' controls how far it goes: " +
+                "quick stops at ports, exposed services, and banners; standard adds TLS and " +
+                "HTTP security headers; thorough additionally probes whether a flagged data " +
+                "store answers with no authentication, checks risky HTTP methods, and looks " +
+                "for a few sensitive paths (.git, .env, server-status, actuator). Each finding " +
+                "carries a severity and the result ranks them worst first, with a risk score. " +
+                "For the full nmap NSE set, use the network engine. Authorized targets only.",
             params = listOf(
                 p("target", required = true, help = "Host or IP to assess.", ph = "192.168.1.10"),
                 p("ports", default = "common",
                     help = "Ports: 'common', a list like 22,80,443, or a range like 1-1024.",
                     ph = "common"),
+                p("depth", "choice", default = "standard",
+                    choices = listOf("quick", "standard", "thorough"),
+                    help = "quick: ports, exposed services, banners. standard: + TLS and HTTP " +
+                        "headers. thorough: + active unauthenticated-service probes, HTTP " +
+                        "methods, and sensitive-path checks."),
                 p("timeout_ms", "int", default = "1200", help = "Per-port connect timeout."),
             )),
     ) { pr ->
         val target = pr["target"].orEmpty()
         if (target.isBlank()) { err("target is required"); return@NativeTool }
         val timeout = pr["timeout_ms"]?.toIntOrNull() ?: 1200
+        val depth = pr["depth"]?.ifBlank { "standard" } ?: "standard"
         val portSpec = pr["ports"]?.ifBlank { "common" } ?: "common"
         val ports = if (portSpec.equals("common", true)) VULN_PORTS else parsePorts(portSpec)
         val addr = runCatching { InetAddress.getByName(target) }.getOrElse {
             err("cannot resolve $target"); return@NativeTool }
         val hostAddr = addr.hostAddress ?: target
-        line("; assessing $hostAddr across ${ports.size} ports …")
+        line("; assessing $hostAddr across ${ports.size} ports ($depth) …")
 
         val open = scanPorts(addr, ports, timeout)
         if (open.isEmpty()) {
@@ -2344,10 +2355,22 @@ class NativeEngine(private val context: Context) {
                 for ((needle, sev, msg) in BANNER_RULES)
                     if (banner.contains(needle, ignoreCase = true)) findings.add(Triple(sev, port, msg))
             }
-            if (port in TLS_PORTS)
-                tlsFindings(hostAddr, port, target, timeout).forEach { findings.add(Triple(it.first, port, it.second)) }
-            if (port in HTTP_PORTS)
-                httpHeaderFindings(hostAddr, port).forEach { findings.add(Triple(it.first, port, it.second)) }
+            if (depth != "quick") {
+                if (port in TLS_PORTS)
+                    tlsFindings(hostAddr, port, target, timeout).forEach { findings.add(Triple(it.first, port, it.second)) }
+                if (port in HTTP_PORTS)
+                    httpHeaderFindings(hostAddr, port).forEach { findings.add(Triple(it.first, port, it.second)) }
+            }
+            if (depth == "thorough") {
+                unauthProbe(hostAddr, port, timeout).forEach {
+                    line("[CONFIRMED] $port/tcp  ${it.second}")
+                    findings.add(Triple(it.first, port, it.second))
+                }
+                val tls = port in TLS_PORTS
+                if (port in HTTP_PORTS || tls || port in setOf(5000, 8081, 8888))
+                    httpDeep(hostAddr, port, tls, timeout).forEach { findings.add(Triple(it.first, port, it.second)) }
+            }
+            currentCoroutineContext().ensureActive()
         }
         if (findings.isEmpty()) line("; open ports look clean of the checks run")
 
@@ -2419,8 +2442,167 @@ class NativeEngine(private val context: Context) {
         val c = cipher.uppercase()
         if (listOf("RC4", "NULL", "EXPORT", "DES", "MD5", "ANON").any { c.contains(it) })
             out.add("medium" to "Weak TLS cipher negotiated ($cipher)")
-        if (!verifyTrust(sni, port, sni, timeout))
-            out.add("medium" to "TLS certificate not trusted by the system store (self-signed or broken chain)")
+        if (cert.issuerX500Principal == cert.subjectX500Principal)
+            out.add("medium" to "TLS certificate is self-signed")
+        else if (!verifyTrust(sni, port, sni, timeout))
+            out.add("medium" to "TLS certificate not trusted by the system store (broken chain)")
+        (cert.publicKey as? java.security.interfaces.RSAPublicKey)?.let { k ->
+            val bits = k.modulus.bitLength()
+            if (bits < 2048) out.add("medium" to "Weak RSA key ($bits-bit; use 2048 or more)")
+        }
+        val sig = cert.sigAlgName.uppercase()
+        if (sig.contains("SHA1") || sig.contains("MD5"))
+            out.add("medium" to "Certificate signed with a weak hash (${cert.sigAlgName})")
+        if (!sni.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) && !certMatchesHost(cert, sni))
+            out.add("medium" to "Certificate name does not match $sni")
+        return out
+    }
+
+    /** True if the cert's SANs or CN cover [host] (simple leftmost-wildcard match). */
+    private fun certMatchesHost(cert: X509Certificate, host: String): Boolean {
+        val names = mutableListOf<String>()
+        runCatching {
+            cert.subjectAlternativeNames?.forEach { entry ->
+                if ((entry[0] as? Int) == 2) (entry[1] as? String)?.let { names.add(it) }
+            }
+        }
+        if (names.isEmpty()) {
+            Regex("""CN=([^,]+)""").find(cert.subjectX500Principal.name)?.groupValues?.get(1)?.let { names.add(it) }
+        }
+        val h = host.lowercase()
+        return names.any { raw ->
+            val n = raw.trim().lowercase()
+            if (n.startsWith("*.")) {
+                val suffix = n.substring(1)       // ".example.com"
+                h.endsWith(suffix) && h.dropLast(suffix.length).isNotEmpty() &&
+                    !h.dropLast(suffix.length).contains('.')
+            } else n == h
+        }
+    }
+
+    /** A trust-all SSL socket factory, for probing data stores and HTTPS headers
+     *  on hosts that use self-signed certs. Weakness is assessed separately. */
+    private fun trustAllFactory(): javax.net.ssl.SSLSocketFactory {
+        val tm = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun checkServerTrusted(c: Array<X509Certificate>?, a: String?) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        })
+        return SSLContext.getInstance("TLS").apply { init(null, tm, SecureRandom()) }.socketFactory
+    }
+
+    /** One request/response over a raw TCP socket, for line-oriented probes. */
+    private fun rawExchange(host: String, port: Int, send: String, timeout: Int): String = runCatching {
+        Socket().use { s ->
+            s.connect(InetSocketAddress(host, port), timeout)
+            s.soTimeout = timeout
+            s.getOutputStream().apply { write(send.toByteArray()); flush() }
+            val buf = ByteArray(2048)
+            val n = runCatching { s.getInputStream().read(buf) }.getOrDefault(-1)
+            if (n > 0) String(buf, 0, n) else ""
+        }
+    }.getOrDefault("")
+
+    /** A short HTTP(S) GET: returns (status, first 4 KiB of body). -1 on failure. */
+    private fun httpGet(host: String, port: Int, path: String, tls: Boolean, timeout: Int,
+                        method: String = "GET"): Pair<Int, String> = runCatching {
+        val scheme = if (tls) "https" else "http"
+        val c = (URL("$scheme://$host:$port$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = timeout.coerceAtMost(3000); readTimeout = 3000
+            instanceFollowRedirects = false; requestMethod = method
+            setRequestProperty("User-Agent", NET_UA)
+        }
+        if (c is javax.net.ssl.HttpsURLConnection) {
+            c.sslSocketFactory = trustAllFactory(); c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+        }
+        val code = c.responseCode
+        val stream = if (code in 200..399) c.inputStream else c.errorStream
+        val buf = ByteArray(4096)
+        val n = stream?.let { runCatching { it.read(buf) }.getOrDefault(-1) } ?: -1
+        c.disconnect()
+        code to (if (n > 0) String(buf, 0, n, Charsets.UTF_8) else "")
+    }.getOrDefault(-1 to "")
+
+    /** Active checks that a flagged data store answers with no authentication. */
+    private fun unauthProbe(host: String, port: Int, timeout: Int): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        runCatching {
+            when (port) {
+                6379, 6380 -> {
+                    val r = rawExchange(host, port, "PING\r\n", timeout)
+                    if (r.startsWith("+PONG")) out.add("high" to "Redis answered PING with no authentication")
+                }
+                11211 -> {
+                    val r = rawExchange(host, port, "stats\r\n", timeout)
+                    if (r.contains("STAT ")) out.add("high" to "Memcached returned stats with no authentication")
+                }
+                9200 -> {
+                    val (c, b) = httpGet(host, port, "/", false, timeout)
+                    if (c == 200 && (b.contains("cluster_name") || b.contains("lucene_version")))
+                        out.add("high" to "Elasticsearch REST API open with no authentication")
+                }
+                2375 -> {
+                    val (c, b) = httpGet(host, port, "/version", false, timeout)
+                    if (c == 200 && b.contains("ApiVersion"))
+                        out.add("high" to "Docker Engine API open (unauthenticated remote root)")
+                }
+                5984 -> {
+                    val (c, b) = httpGet(host, port, "/", false, timeout)
+                    if (c == 200 && b.contains("couchdb", ignoreCase = true))
+                        out.add("high" to "CouchDB open with no authentication")
+                }
+                2379 -> {
+                    val (c, b) = httpGet(host, port, "/version", false, timeout)
+                    if (c == 200 && b.contains("etcdserver"))
+                        out.add("high" to "etcd API open with no authentication")
+                }
+            }
+        }
+        return out
+    }
+
+    /** HTTP method and sensitive-path checks (thorough depth). */
+    private fun httpDeep(host: String, port: Int, tls: Boolean, timeout: Int): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        // Allowed methods via OPTIONS.
+        runCatching {
+            val scheme = if (tls) "https" else "http"
+            val c = (URL("$scheme://$host:$port/").openConnection() as HttpURLConnection).apply {
+                connectTimeout = timeout.coerceAtMost(3000); readTimeout = 3000
+                requestMethod = "OPTIONS"; setRequestProperty("User-Agent", NET_UA)
+            }
+            if (c is javax.net.ssl.HttpsURLConnection) {
+                c.sslSocketFactory = trustAllFactory(); c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            }
+            c.connect()
+            val allow = (c.getHeaderField("Allow") ?: "").uppercase()
+            c.disconnect()
+            if (allow.contains("TRACE")) out.add("low" to "HTTP TRACE enabled (cross-site tracing)")
+            if (allow.contains("PUT")) out.add("medium" to "HTTP PUT enabled (possible file upload)")
+            if (allow.contains("DELETE")) out.add("medium" to "HTTP DELETE enabled")
+        }
+        if (tls) {
+            val (code, _) = httpGet(host, port, "/", true, timeout)
+            if (code in 200..499) {
+                runCatching {
+                    val c = (URL("https://$host:$port/").openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+                        connectTimeout = timeout.coerceAtMost(3000); readTimeout = 3000
+                        sslSocketFactory = trustAllFactory(); hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+                        setRequestProperty("User-Agent", NET_UA)
+                    }
+                    c.connect()
+                    val hsts = c.getHeaderField("Strict-Transport-Security")
+                    c.disconnect()
+                    if (hsts.isNullOrBlank()) out.add("low" to "Missing HTTP Strict-Transport-Security (HSTS) header")
+                }
+            }
+        }
+        // A small set of sensitive paths, each confirmed by a content signature.
+        for ((path, sig, msg) in SENSITIVE_PATHS) {
+            val (code, body) = httpGet(host, port, path, tls, timeout)
+            if (code == 200 && body.contains(sig, ignoreCase = true))
+                out.add("medium" to msg)
+        }
         return out
     }
 
@@ -2435,10 +2617,14 @@ class NativeEngine(private val context: Context) {
             c.connect()
             val server = c.getHeaderField("Server")
             if (!server.isNullOrBlank()) out.add("info" to "Server header discloses software: $server")
+            val poweredBy = c.getHeaderField("X-Powered-By")
+            if (!poweredBy.isNullOrBlank()) out.add("info" to "X-Powered-By discloses software: $poweredBy")
             if (c.getHeaderField("Content-Security-Policy").isNullOrBlank())
                 out.add("low" to "Missing Content-Security-Policy header")
             if (c.getHeaderField("X-Frame-Options").isNullOrBlank())
                 out.add("low" to "Missing X-Frame-Options header (clickjacking)")
+            if (c.getHeaderField("X-Content-Type-Options").isNullOrBlank())
+                out.add("low" to "Missing X-Content-Type-Options header (MIME sniffing)")
             c.disconnect()
         }
         return out
@@ -2563,7 +2749,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.53.0-native"
+        const val VERSION = "0.54.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2901,13 +3087,25 @@ private val COMMON_PASSWORDS = listOf(
 
 /** Common + commonly-risky ports the native vuln scan sweeps for "common". */
 private val VULN_PORTS = listOf(
-    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 389, 443, 445, 465, 587,
-    631, 636, 993, 995, 1433, 1521, 2049, 2375, 3306, 3389, 5432, 5900, 5901,
-    6379, 8000, 8080, 8443, 9200, 11211, 27017, 27018,
+    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 389, 443, 445, 465, 512,
+    513, 514, 587, 631, 636, 873, 993, 995, 1099, 1433, 1521, 2049, 2181, 2375,
+    2379, 3306, 3389, 5000, 5432, 5601, 5900, 5901, 5984, 6379, 8000, 8009, 8080,
+    8086, 8443, 8888, 9042, 9092, 9200, 11211, 15672, 27017, 27018, 28017, 50070,
 )
 
 private val TLS_PORTS = setOf(443, 8443, 993, 995, 465, 990, 636, 989, 992)
 private val HTTP_PORTS = setOf(80, 8080, 8000, 631)
+
+/** Sensitive web paths, each with a body signature that confirms a real hit
+ *  (so a soft-404 page does not trigger a false finding). (path, signature, finding). */
+private val SENSITIVE_PATHS: List<Triple<String, String, String>> = listOf(
+    Triple("/.git/HEAD", "ref:", "Exposed .git repository (/.git/HEAD readable)"),
+    Triple("/.env", "=", "Exposed .env file (may hold credentials)"),
+    Triple("/server-status", "Apache Server Status", "Apache mod_status exposed (/server-status)"),
+    Triple("/actuator/env", "\"propertySources\"", "Spring Boot Actuator env exposed (/actuator/env)"),
+    Triple("/phpinfo.php", "phpinfo()", "phpinfo() page exposed (/phpinfo.php)"),
+    Triple("/.svn/entries", "svn", "Exposed Subversion metadata (/.svn/entries)"),
+)
 
 /** Exposed-service findings keyed by port: (severity, message). */
 private val RISKY_SERVICES: Map<Int, Pair<String, String>> = mapOf(
@@ -2930,6 +3128,24 @@ private val RISKY_SERVICES: Map<Int, Pair<String, String>> = mapOf(
     1433 to ("medium" to "MSSQL exposed to the network"),
     1521 to ("medium" to "Oracle DB exposed to the network"),
     2049 to ("medium" to "NFS exposed"),
+    5984 to ("high" to "CouchDB exposed (frequently unauthenticated)"),
+    2379 to ("high" to "etcd client API exposed (frequently unauthenticated; holds secrets)"),
+    2181 to ("high" to "ZooKeeper exposed (frequently unauthenticated)"),
+    9042 to ("medium" to "Cassandra CQL exposed to the network"),
+    9092 to ("medium" to "Kafka broker exposed to the network"),
+    8086 to ("medium" to "InfluxDB exposed to the network"),
+    5601 to ("medium" to "Kibana exposed to the network"),
+    15672 to ("medium" to "RabbitMQ management UI exposed"),
+    28017 to ("medium" to "MongoDB HTTP status page exposed"),
+    50070 to ("medium" to "Hadoop HDFS NameNode UI exposed"),
+    873 to ("medium" to "rsync daemon exposed (check for open modules)"),
+    1099 to ("medium" to "Java RMI registry exposed (deserialization risk)"),
+    8009 to ("high" to "AJP connector exposed (Ghostcat, CVE-2020-1938)"),
+    512 to ("high" to "rexec exposed (legacy r-service, cleartext)"),
+    513 to ("high" to "rlogin exposed (legacy r-service, cleartext)"),
+    514 to ("high" to "rsh exposed (legacy r-service, cleartext)"),
+    389 to ("low" to "LDAP exposed (check for anonymous bind)"),
+    111 to ("low" to "rpcbind/portmapper exposed (enumerates RPC services)"),
     25 to ("low" to "SMTP exposed (check for open relay)"),
     53 to ("low" to "DNS exposed (check recursion and zone transfer)"),
 )
@@ -2949,6 +3165,18 @@ private val BANNER_RULES: List<Triple<String, String, String>> = listOf(
     Triple("nginx/1.1", "low", "nginx 1.1.x is old; update"),
     Triple("nginx/1.2", "low", "nginx 1.2.x is old; update"),
     Triple("Exim 4.8", "medium", "Exim 4.8x has known RCEs; update"),
+    Triple("Apache/2.4.49", "high", "Apache 2.4.49 path traversal / RCE (CVE-2021-41773)"),
+    Triple("Apache/2.4.50", "high", "Apache 2.4.50 path traversal / RCE (CVE-2021-42013)"),
+    Triple("OpenSSL/1.0.1", "medium", "OpenSSL 1.0.1 era (Heartbleed, CVE-2014-0160); update"),
+    Triple("ProFTPD 1.3.5", "high", "ProFTPD 1.3.5 mod_copy RCE (CVE-2015-3306)"),
+    Triple("Microsoft-IIS/7.0", "low", "IIS 7.0 is end-of-life"),
+    Triple("Apache Tomcat/7", "low", "Apache Tomcat 7 is end-of-life"),
+    Triple("Apache Tomcat/8.0", "low", "Apache Tomcat 8.0 is end-of-life"),
+    Triple("nginx/1.3", "low", "nginx 1.3.x is old; update"),
+    Triple("nginx/1.4", "low", "nginx 1.4.x is old; update"),
+    Triple("PHP/7.0", "low", "PHP 7.0 is end-of-life"),
+    Triple("PHP/7.1", "low", "PHP 7.1 is end-of-life"),
+    Triple("PHP/7.2", "low", "PHP 7.2 is end-of-life"),
     Triple("PHP/5.", "low", "PHP 5.x is end-of-life"),
 )
 
