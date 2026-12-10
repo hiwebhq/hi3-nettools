@@ -314,6 +314,16 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.49
+
+- ✅ Theming and accessibility. The Theme picker gains an Auto option that follows the
+  device's system light/dark setting, alongside the existing Dark, Light and Stealth
+  schemes. A contrast pass over the light theme confirmed it reads cleanly throughout:
+  the console, result tables, stat tiles, status chips and the network map all adapt,
+  and the semantic status colors (green, amber, red) hold on both backgrounds. Verified
+  on an emulator: the light theme rendered across screens, and selecting Auto with the
+  system in dark mode switched the app to dark.
+
 ## Status: v0.48
 
 - ✅ Onboarding and discovery. A first-run "start here" card now greets a new user on the

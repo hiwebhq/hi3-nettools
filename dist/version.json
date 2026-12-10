@@ -1,7 +1,7 @@
 {
-  "versionCode": 50,
-  "versionName": "0.48.0",
+  "versionCode": 51,
+  "versionName": "0.49.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "f1c17ab3433dbb5e7a3196cc302c85d0fe3577cc3d65ffe8887452e9070e97b7",
-  "notes": "v0.48.0: first-run start-here card, last-run count badges on tiles, and an explanation banner on greyed engine-only tools."
+  "sha256": "e6ec82592bac811e83cacb5b29a2bb852b6acc5ac048a939e2511003f6304c63",
+  "notes": "v0.49.0: new Auto theme that follows the system light/dark setting; light-theme contrast pass."
 }

@@ -1,5 +1,6 @@
 package com.hi3.nettools.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -88,9 +89,11 @@ private val NettoolsStealth = darkColorScheme(
 
 @Composable
 fun NettoolsTheme(themeMode: Int, content: @Composable () -> Unit) {
+    // 0 = dark, 1 = light, 2 = stealth, 3 = auto (follow the system setting).
     val scheme = when (themeMode) {
         1 -> NettoolsLight
         2 -> NettoolsStealth
+        3 -> if (isSystemInDarkTheme()) NettoolsDark else NettoolsLight
         else -> NettoolsDark
     }
     MaterialTheme(colorScheme = scheme, content = content)

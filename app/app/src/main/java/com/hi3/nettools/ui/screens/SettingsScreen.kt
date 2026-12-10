@@ -2,6 +2,7 @@ package com.hi3.nettools.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.ui.NettoolsViewModel
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
     var url by remember { mutableStateOf(vm.baseUrl) }
@@ -83,8 +85,9 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
 
         // --- Theme ---
         SectionHeader("Theme")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Dark" to 0, "Light" to 1, "Stealth" to 2).forEach { (label, mode) ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Auto follows the device's system light/dark setting.
+            listOf("Dark" to 0, "Light" to 1, "Auto" to 3, "Stealth" to 2).forEach { (label, mode) ->
                 FilterChip(
                     selected = vm.themeMode == mode,
                     onClick = { vm.setTheme(mode) },
