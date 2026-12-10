@@ -70,6 +70,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
@@ -286,10 +287,56 @@ fun ToolDetailScreen(
                     Spacer(Modifier.height(2.dp))
                     ResultView(live) { handoffIp = it }
                 }
+            } else if (vm.console.isNotEmpty()) {
+                // The run finished with no structured view. Show one consistent status
+                // card (success or error) instead of a blank area, with a tap to the output.
+                Spacer(Modifier.height(2.dp))
+                ResultStateCard(vm) { consoleExpanded = true }
             }
         }
         ConsolePanel(vm, consoleExpanded, onToggle = { consoleExpanded = !consoleExpanded }) {
             handoffIp = it
+        }
+    }
+}
+
+/**
+ * A single consistent status card shown when a run finishes without a structured
+ * result view: success (neutral) or error (red), with the summary line and a tap
+ * target that opens the raw console. Replaces the blank area tools used to leave.
+ */
+@Composable
+private fun ResultStateCard(vm: NettoolsViewModel, onShowOutput: () -> Unit) {
+    val errorEvent = vm.console.lastOrNull { it.type == "error" }
+    val isError = vm.jobState == "error" || errorEvent != null
+    val container = if (isError) MaterialTheme.colorScheme.errorContainer
+    else MaterialTheme.colorScheme.surfaceVariant
+    val accent = if (isError) MaterialTheme.colorScheme.error
+    else MaterialTheme.colorScheme.primary
+    val headline = if (isError) "Run failed" else "Run complete"
+    val detail = if (isError) {
+        errorEvent?.text ?: "The tool reported an error."
+    } else {
+        val summary = vm.console.firstOrNull { it.type == "result" }?.text
+            ?: vm.console.lastOrNull { it.type == "status" }?.text
+        summary?.takeIf { it.isNotBlank() && it != "done" && it != "closed" }
+            ?: "No structured result. Tap to view the raw output."
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = container),
+        modifier = Modifier.fillMaxWidth().clickable { onShowOutput() },
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = accent,
+                modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(headline, color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("View output", color = accent, fontSize = 12.sp)
         }
     }
 }

@@ -2,10 +2,13 @@ package com.hi3.nettools.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.FlowRow
@@ -162,7 +165,11 @@ private fun TableBlock(b: JSONObject, onIp: (String) -> Unit) {
     }
 }
 
-/** A compact aligned grid for tables up to 4 columns. */
+/** The leading number in a cell, if any, so columns of ports/latency/scores sort numerically. */
+private fun leadingNum(s: String): Double? =
+    Regex("""-?\d+(?:\.\d+)?""").find(s.trim())?.value?.toDoubleOrNull()
+
+/** A compact aligned grid for tables up to 4 columns. Tap a header to sort by that column. */
 @Composable
 private fun GridTable(
     columns: List<String>,
@@ -171,19 +178,46 @@ private fun GridTable(
     onIp: (String) -> Unit,
     tones: List<String> = emptyList(),
 ) {
+    var sortCol by remember { mutableStateOf(-1) }
+    var asc by remember { mutableStateOf(true) }
+
+    // Row order after sorting. We sort original indices so each row keeps its tone.
+    val order = remember(rows, sortCol, asc) {
+        val idx = rows.indices.toMutableList()
+        if (sortCol in columns.indices) {
+            idx.sortWith(Comparator { a, b ->
+                val ca = rows[a].getOrElse(sortCol) { "" }
+                val cb = rows[b].getOrElse(sortCol) { "" }
+                val na = leadingNum(ca); val nb = leadingNum(cb)
+                val c = if (na != null && nb != null) na.compareTo(nb)
+                else ca.compareTo(cb, ignoreCase = true)
+                if (asc) c else -c
+            })
+        }
+        idx
+    }
+
     Card(colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                columns.forEach { c ->
-                    Text(c.uppercase(), Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                columns.forEachIndexed { c, name ->
+                    val arrow = if (sortCol == c) (if (asc) " ↑" else " ↓") else ""
+                    Text(
+                        name.uppercase() + arrow,
+                        Modifier.weight(1f).clickable {
+                            if (sortCol == c) asc = !asc else { sortCol = c; asc = true }
+                        },
+                        color = if (sortCol == c) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             HorizontalDivider()
-            rows.forEachIndexed { r, row ->
-                val rowTone = toneColor(tones.getOrNull(r) ?: "")
+            order.forEachIndexed { pos, orig ->
+                val row = rows[orig]
+                val rowTone = toneColor(tones.getOrNull(orig) ?: "")
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     columns.indices.forEach { c ->
@@ -192,7 +226,7 @@ private fun GridTable(
                             onIp = onIp, overrideColor = rowTone)
                     }
                 }
-                if (r < rows.size - 1) HorizontalDivider(
+                if (pos < order.size - 1) HorizontalDivider(
                     color = MaterialTheme.colorScheme.surfaceVariant)
             }
         }
@@ -228,6 +262,7 @@ private fun RecordCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Cell(
     text: String,
@@ -243,9 +278,19 @@ private fun Cell(
         overrideColor != null -> overrideColor
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Tap an IP cell to hand it off; long-press any non-blank cell to copy its value.
+    val cellMod = if (text.isBlank()) modifier else modifier.combinedClickable(
+        onClick = { if (isIp) onIp(text) },
+        onLongClick = {
+            clip.setText(androidx.compose.ui.text.AnnotatedString(text))
+            Toast.makeText(ctx, "Copied \"$text\"", Toast.LENGTH_SHORT).show()
+        },
+    )
     Text(
         text.ifBlank { "·" },
-        modifier = if (isIp) modifier.clickable { onIp(text) } else modifier,
+        modifier = cellMod,
         color = color,
         fontSize = 12.sp,
         fontFamily = FontFamily.Monospace,

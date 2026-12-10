@@ -1,7 +1,7 @@
 {
-  "versionCode": 48,
-  "versionName": "0.46.0",
+  "versionCode": 49,
+  "versionName": "0.47.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "052dd20def0ae274eae4854e6d0146dbacd8fd06d188a495a65076f43d9da956",
-  "notes": "v0.46.0: persistent bottom nav (Tools/Network/History/Settings) and global tool search; decluttered top bar."
+  "sha256": "c14666596cf351bc3d22d5713f25dce63638f3573c0978b4e2142e6d39c7faca",
+  "notes": "v0.47.0: sortable result tables, long-press-to-copy cells, and a unified success/error status card."
 }

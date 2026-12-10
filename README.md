@@ -314,6 +314,17 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.47
+
+- ✅ Result consistency and polish. Result tables are now sortable: tap a column header
+  to sort by it (numeric-aware for ports, latency and scores), tap again to reverse, with
+  an arrow marking the active column. Any result cell copies to the clipboard on a long
+  press, with a short confirmation. And a run that finishes without a structured view no
+  longer leaves a blank area: one status card appears, neutral for success or red for an
+  error (with the error text), and a tap opens the raw output. Verified on an emulator: a
+  12-resolver DNS propagation table re-sorted alphabetically, a long press copied a cell,
+  and a refused TLS connection drew the red "Run failed" card with its detail.
+
 ## Status: v0.46
 
 - ✅ Navigation overhaul. A persistent bottom navigation bar now carries the four
