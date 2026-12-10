@@ -69,7 +69,7 @@ class NativeEngine(private val context: Context) {
         add(netinfo()); add(ping()); add(dns()); add(portscan())
         add(discover()); add(traceroute()); add(fingerprint()); add(inventory())
         add(httpProbe()); add(tlsCert()); add(whoisLookup()); add(wol())
-        add(subnetCalc()); add(dhcpInspect()); add(reachMatrix())
+        add(subnetCalc()); add(dhcpInspect()); add(reachMatrix()); add(snmpBrowse())
         add(asnLookup()); add(ripeLookingGlass())
         add(emailSecurity())
         add(services()); add(speedtest()); add(inetcheck()); add(outages())
@@ -1339,6 +1339,105 @@ class NativeEngine(private val context: Context) {
             vTable(listOf("Host", "Port", "State", "Time"), rows, title = "Reachability", tones = tones))
     }
 
+    private fun snmpBrowse() = NativeTool(
+        spec = tool("snmp", "SNMP Browser", "mapping", "active",
+            "Poll a device over SNMP for system info, interfaces, or any OID subtree.",
+            doc = "Queries a device with SNMP v1 or v2c over UDP 161. 'system' reads the system " +
+                "group (description, uptime, name, contact, location). 'interfaces' walks the " +
+                "interface table (name, status, speed). 'walk' returns every value under a base " +
+                "OID, and 'get' reads a single OID. Set the read community (default 'public'). " +
+                "Native, no root. SNMP v1 and v2c send the community in clear text, so treat it " +
+                "as low-trust.",
+            params = listOf(
+                p("host", required = true, help = "Device IP or hostname.", ph = "10.0.8.1"),
+                p("mode", "choice", default = "system",
+                    choices = listOf("system", "interfaces", "walk", "get"),
+                    help = "What to read."),
+                p("community", default = "public", help = "SNMP read community."),
+                p("version", "choice", default = "v2c", choices = listOf("v2c", "v1"),
+                    help = "SNMP version."),
+                p("oid", help = "Base OID for walk, or target OID for get.", ph = "1.3.6.1.2.1.1"),
+                p("port", "int", default = "161", help = "UDP port."),
+                p("timeout", "int", default = "3000", help = "Reply timeout per request (ms)."),
+            )),
+    ) { pr ->
+        val host = pr["host"].orEmpty().trim()
+        if (host.isBlank()) { err("host is required"); return@NativeTool }
+        val mode = pr["mode"]?.ifBlank { "system" } ?: "system"
+        val community = pr["community"]?.ifBlank { "public" } ?: "public"
+        val ver = pr["version"]?.ifBlank { "v2c" } ?: "v2c"
+        val v2c = ver != "v1"
+        val port = pr["port"]?.toIntOrNull() ?: 161
+        val timeout = pr["timeout"]?.toIntOrNull() ?: 3000
+        line("snmp $ver $host:$port community=$community mode=$mode")
+        try {
+            when (mode) {
+                "interfaces" -> {
+                    val descr = Snmp.walk(host, community, v2c, "1.3.6.1.2.1.2.2.1.2", port, timeout, 64)
+                    if (descr.isEmpty()) { err("no interfaces returned (check host and community)"); return@NativeTool }
+                    val oper = Snmp.walk(host, community, v2c, "1.3.6.1.2.1.2.2.1.8", port, timeout, 64)
+                        .associate { it.oid.substringAfterLast('.') to it.value }
+                    val speed = Snmp.walk(host, community, v2c, "1.3.6.1.2.1.2.2.1.5", port, timeout, 64)
+                        .associate { it.oid.substringAfterLast('.') to it.value }
+                    val rows = ArrayList<List<String>>(); val tones = ArrayList<String>()
+                    for (d in descr) {
+                        val idx = d.oid.substringAfterLast('.')
+                        val up = oper[idx] == "1"
+                        val sp = speed[idx]?.toLongOrNull()?.let { fmtBps(it) } ?: "-"
+                        rows.add(listOf(idx, d.value, if (up) "up" else "down", sp))
+                        tones.add(if (up) "good" else "")
+                        line("if$idx ${d.value}  ${if (up) "up" else "down"}  $sp")
+                    }
+                    val upCount = descr.count { oper[it.oid.substringAfterLast('.')] == "1" }
+                    resultView("${descr.size} interfaces on $host",
+                        vStats(vStat("Interfaces", descr.size), vStat("Up", upCount, "good")),
+                        vTable(listOf("#", "Interface", "Status", "Speed"), rows,
+                            title = "Interfaces", tones = tones))
+                }
+                "walk" -> {
+                    val base = pr["oid"].orEmpty().trim().ifBlank { "1.3.6.1.2.1.1" }
+                    val vbs = Snmp.walk(host, community, v2c, base, port, timeout, 200)
+                    if (vbs.isEmpty()) { err("no values under $base (check host and community)"); return@NativeTool }
+                    vbs.forEach { line("${it.oid} = ${it.value.take(120)}") }
+                    resultView("${vbs.size} value(s) under $base",
+                        vTable(listOf("OID", "Value"), vbs.map { listOf(it.oid, it.value.take(160)) },
+                            title = "Walk of $base"))
+                }
+                "get" -> {
+                    val oid = pr["oid"].orEmpty().trim()
+                    if (oid.isBlank()) { err("enter an OID to get, e.g. 1.3.6.1.2.1.1.5.0"); return@NativeTool }
+                    val vbs = Snmp.get(host, community, v2c, listOf(oid), port, timeout)
+                    if (vbs.isEmpty()) { err("no response"); return@NativeTool }
+                    vbs.forEach { line("${it.oid} = ${it.value}") }
+                    resultView("$oid = ${vbs[0].value}",
+                        vCard("SNMP get  $host", vbs.map { vField(it.oid, it.value.ifBlank { "-" }) }))
+                }
+                else -> {
+                    val names = listOf(
+                        "sysDescr" to "1.3.6.1.2.1.1.1.0",
+                        "sysObjectID" to "1.3.6.1.2.1.1.2.0",
+                        "sysUpTime" to "1.3.6.1.2.1.1.3.0",
+                        "sysContact" to "1.3.6.1.2.1.1.4.0",
+                        "sysName" to "1.3.6.1.2.1.1.5.0",
+                        "sysLocation" to "1.3.6.1.2.1.1.6.0",
+                    )
+                    val vbs = Snmp.get(host, community, v2c, names.map { it.second }, port, timeout)
+                    if (vbs.isEmpty()) { err("no response (check host, community, and that UDP 161 is open)"); return@NativeTool }
+                    val byOid = vbs.associateBy { it.oid }
+                    names.forEach { (label, oid) -> line("$label = ${byOid[oid]?.value ?: "-"}") }
+                    resultView("system group from $host",
+                        vCard("SNMP system  $host", names.map { (label, oid) ->
+                            vField(label, byOid[oid]?.value?.ifBlank { "-" } ?: "-")
+                        }))
+                }
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            err("timed out. The host may not run SNMP, the community may be wrong, or UDP 161 is filtered.")
+        } catch (e: Exception) {
+            err("${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
     private fun assess() = NativeTool(
         spec = tool("assess", "AI Assess", "analysis", "safe",
             "Send scan findings to Claude for a plain-English risk assessment.",
@@ -2370,7 +2469,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.50.0-native"
+        const val VERSION = "0.51.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2584,6 +2683,15 @@ private fun engineOnly(id: String, name: String, category: String, danger: Strin
         missing = listOf("network engine"), params = emptyList())
 
 // ---- offensive-tool helpers (forge / bruteforce) --------------------------
+
+/** A bits-per-second rate as a compact human string, e.g. 1000000000 -> "1.0 Gbps". */
+private fun fmtBps(bps: Long): String = when {
+    bps <= 0 -> "-"
+    bps >= 1_000_000_000 -> "%.1f Gbps".format(bps / 1e9)
+    bps >= 1_000_000 -> "%.0f Mbps".format(bps / 1e6)
+    bps >= 1_000 -> "%.0f Kbps".format(bps / 1e3)
+    else -> "$bps bps"
+}
 
 /** Seconds as a compact human duration, e.g. 90061 -> "1d 1h". Falls back to seconds. */
 private fun humanSecs(secs: Int): String {
@@ -3040,6 +3148,156 @@ private fun nowHms(): String =
  * Minimal UDP DNS client — enough for the common record types, working against
  * any resolver (including a private/internal one) with no external dependency.
  */
+/** A hand-rolled SNMP v1/v2c client over UDP 161: BER-encoded GET and GETNEXT,
+ *  enough to read the system group, walk the interface table, or dump a subtree.
+ *  No external library; mirrors the DNS client's approach. */
+private object Snmp {
+    data class VarBind(val oid: String, val value: String, val type: Int)
+
+    fun get(host: String, community: String, v2c: Boolean, oids: List<String>,
+            port: Int, timeoutMs: Int): List<VarBind> =
+        request(host, community, v2c, 0xA0, oids, port, timeoutMs)
+
+    /** GETNEXT walk under [baseOid], stopping when the OID leaves the subtree. */
+    fun walk(host: String, community: String, v2c: Boolean, baseOid: String,
+             port: Int, timeoutMs: Int, max: Int): List<VarBind> {
+        val out = ArrayList<VarBind>()
+        var cur = baseOid
+        var n = 0
+        while (n < max) {
+            val resp = request(host, community, v2c, 0xA1, listOf(cur), port, timeoutMs)
+            if (resp.isEmpty()) break
+            val vb = resp[0]
+            if (vb.type == 0x80 || vb.type == 0x81 || vb.type == 0x82) break
+            if (vb.oid != baseOid && !vb.oid.startsWith("$baseOid.")) break
+            if (vb.oid == cur) break   // no forward progress: stop
+            out.add(vb); cur = vb.oid; n++
+        }
+        return out
+    }
+
+    private fun request(host: String, community: String, v2c: Boolean, pduTag: Int,
+                        oids: List<String>, port: Int, timeoutMs: Int): List<VarBind> {
+        val reqId = (Math.random() * 0x7fffffff).toInt()
+        val pkt = buildRequest(if (v2c) 1 else 0, community, pduTag, reqId, oids)
+        DatagramSocket().use { sock ->
+            sock.soTimeout = timeoutMs
+            val dst = InetAddress.getByName(host)
+            sock.send(DatagramPacket(pkt, pkt.size, dst, port))
+            val buf = ByteArray(8192)
+            val resp = DatagramPacket(buf, buf.size)
+            sock.receive(resp)
+            return parse(buf.copyOf(resp.length))
+        }
+    }
+
+    // ---- BER encoding ----
+    private fun len(n: Int): ByteArray {
+        if (n < 0x80) return byteArrayOf(n.toByte())
+        val bytes = ArrayList<Byte>(); var v = n
+        while (v > 0) { bytes.add(0, v.toByte()); v = v ushr 8 }
+        return byteArrayOf((0x80 or bytes.size).toByte()) + bytes.toByteArray()
+    }
+    private fun tlv(tag: Int, body: ByteArray) = byteArrayOf(tag.toByte()) + len(body.size) + body
+    private fun encInt(v: Long): ByteArray {
+        val bytes = ArrayList<Byte>(); var value = v
+        if (value == 0L) bytes.add(0)
+        else { while (value > 0) { bytes.add(0, (value and 0xff).toByte()); value = value shr 8 }
+            if (bytes[0].toInt() and 0x80 != 0) bytes.add(0, 0) }
+        return tlv(0x02, bytes.toByteArray())
+    }
+    private fun base128(v: Long): List<Byte> {
+        if (v == 0L) return listOf(0)
+        val tmp = ArrayList<Byte>(); var x = v
+        while (x > 0) { tmp.add(0, (x and 0x7f).toByte()); x = x ushr 7 }
+        for (i in 0 until tmp.size - 1) tmp[i] = (tmp[i].toInt() or 0x80).toByte()
+        return tmp
+    }
+    private fun encOid(oid: String): ByteArray {
+        val parts = oid.trim('.').split(".").map { it.toLong() }
+        val body = ArrayList<Byte>()
+        body.addAll(base128(parts[0] * 40 + parts[1]))
+        for (i in 2 until parts.size) body.addAll(base128(parts[i]))
+        return tlv(0x06, body.toByteArray())
+    }
+    private fun buildRequest(version: Int, community: String, pduTag: Int,
+                             reqId: Int, oids: List<String>): ByteArray {
+        val varbinds = oids.map { tlv(0x30, encOid(it) + byteArrayOf(0x05, 0x00)) }
+        val vbList = tlv(0x30, varbinds.fold(ByteArray(0)) { a, b -> a + b })
+        val pdu = tlv(pduTag, encInt(reqId.toLong()) + encInt(0) + encInt(0) + vbList)
+        return tlv(0x30, encInt(version.toLong()) + tlv(0x04, community.toByteArray()) + pdu)
+    }
+
+    // ---- BER decoding ----
+    private class Cur(val b: ByteArray) { var i = 0 }
+    private fun readTL(c: Cur): Pair<Int, Int> {
+        val tag = c.b[c.i++].toInt() and 0xff
+        var ln = c.b[c.i++].toInt() and 0xff
+        if (ln and 0x80 != 0) {
+            val n = ln and 0x7f; ln = 0
+            repeat(n) { ln = (ln shl 8) or (c.b[c.i++].toInt() and 0xff) }
+        }
+        return Pair(tag, ln)
+    }
+    private fun parse(b: ByteArray): List<VarBind> {
+        val c = Cur(b)
+        readTL(c)                                   // outer SEQUENCE
+        readTL(c).let { c.i += it.second }          // version
+        readTL(c).let { c.i += it.second }          // community
+        readTL(c)                                   // PDU
+        readTL(c).let { c.i += it.second }          // request-id
+        readTL(c).let { c.i += it.second }          // error-status
+        readTL(c).let { c.i += it.second }          // error-index
+        readTL(c)                                   // varbind list SEQUENCE
+        val out = ArrayList<VarBind>()
+        while (c.i < b.size) {
+            val (vbTag, vbLen) = readTL(c)
+            if (vbTag != 0x30) break
+            val end = c.i + vbLen
+            val (_, oidLen) = readTL(c)
+            val oid = decodeOid(b, c.i, oidLen); c.i += oidLen
+            val (valTag, valLen) = readTL(c)
+            val value = renderValue(valTag, b, c.i, valLen); c.i += valLen
+            out.add(VarBind(oid, value, valTag))
+            c.i = end
+        }
+        return out
+    }
+    private fun decodeOid(b: ByteArray, start: Int, len: Int): String {
+        val sb = StringBuilder(); var i = start; val end = start + len
+        if (i < end) { val f = b[i++].toInt() and 0xff; sb.append(f / 40).append('.').append(f % 40) }
+        var v = 0L
+        while (i < end) {
+            val byte = b[i++].toInt() and 0xff
+            v = (v shl 7) or (byte and 0x7f).toLong()
+            if (byte and 0x80 == 0) { sb.append('.').append(v); v = 0 }
+        }
+        return sb.toString()
+    }
+    private fun renderValue(tag: Int, b: ByteArray, start: Int, len: Int): String {
+        val end = start + len
+        return when (tag) {
+            0x02, 0x41, 0x42, 0x43, 0x46 -> {
+                var v = 0L; for (i in start until end) v = (v shl 8) or (b[i].toLong() and 0xff)
+                if (tag == 0x43) humanSecs((v / 100).toInt()) else v.toString()
+            }
+            0x04 -> {
+                val raw = b.copyOfRange(start, end)
+                if (raw.isNotEmpty() && raw.all { val x = it.toInt(); x == 9 || x == 10 || x == 13 || x in 32..126 })
+                    String(raw, Charsets.US_ASCII)
+                else raw.joinToString(":") { "%02x".format(it) }
+            }
+            0x06 -> decodeOid(b, start, len)
+            0x40 -> (start until end).joinToString(".") { (b[it].toInt() and 0xff).toString() }
+            0x05 -> ""
+            0x80 -> "(no such object)"
+            0x81 -> "(no such instance)"
+            0x82 -> "(end of MIB)"
+            else -> b.copyOfRange(start, end).joinToString(":") { "%02x".format(it) }
+        }
+    }
+}
+
 private object DnsClient {
     fun query(server: String, name: String, type: String): List<String> {
         val qtype = typeCode(type)

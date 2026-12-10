@@ -314,6 +314,17 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.51
+
+- ✅ SNMP Browser (standalone, native). Polls a device with SNMP v1 or v2c over UDP 161,
+  with a hand-rolled BER/ASN.1 client and no external library. Four modes: `system` reads
+  the system group (description, object ID, uptime, contact, name, location); `interfaces`
+  walks the interface table and shows each port with its up/down status and speed; `walk`
+  returns every value under a base OID; and `get` reads a single OID. Verified on an
+  emulator against a real net-snmp agent: the system group came back with the right
+  description, a correctly decoded object ID and a human-readable uptime, and the interface
+  walk listed all eighteen interfaces with their status and link speeds (100 Mbps, 1.0 Gbps).
+
 ## Status: v0.50
 
 - ✅ New field utilities for the standalone engine, grouped under Utilities on the home

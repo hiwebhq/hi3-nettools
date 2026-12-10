@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
@@ -130,7 +131,8 @@ private val ADVANCED_CATEGORIES = setOf("packet", "capture", "mitm", "exploit")
  *  and engine-only tools fall through to their engine category. */
 fun displayGroup(tool: Tool): String = when (tool.id) {
     "netinfo", "ping", "discover", "portscan", "traceroute",
-    "inventory", "services", "netwatch", "wifi" -> "lan"
+    "inventory", "services", "netwatch", "wifi",
+    "snmp" -> "lan"
     "dns", "whois", "email", "asn", "ripe" -> "domains"
     "http", "tls", "fingerprint", "vulnscan" -> "web"
     "speedtest", "inetcheck", "outages" -> "internet"
@@ -159,6 +161,7 @@ fun tileLabel(tool: Tool): String = when (tool.id) {
     "netinfo" -> "Net Info"
     "subnet" -> "Subnet Calc"
     "reach" -> "Reachability"
+    "snmp" -> "SNMP"
     else -> tool.name
 }
 
@@ -186,6 +189,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "subnet" -> Icons.Filled.Calculate
     "dhcp" -> Icons.Filled.SettingsEthernet
     "reach" -> Icons.Filled.Checklist
+    "snmp" -> Icons.Filled.Router
     "assess" -> Icons.Filled.AutoAwesome
     "ssh" -> Icons.Filled.Terminal
     "services" -> Icons.Filled.DeviceHub

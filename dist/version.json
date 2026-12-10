@@ -1,7 +1,7 @@
 {
-  "versionCode": 52,
-  "versionName": "0.50.0",
+  "versionCode": 53,
+  "versionName": "0.51.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "7ee3b143e60a7f68eebc3f82ff6a0d893bf4377153c5cc57b6be763350fea7e6",
-  "notes": "v0.50.0: new LAN utilities. Subnet Calculator (CIDR math, host range, mask, VLSM split), DHCP Lease inspector (server, gateway, DNS, lease time), and a Reachability matrix (test many host:port at once). All native, no root."
+  "sha256": "b7c594bd164a472c8865d23505b6407748d5657f391be04f0f97203ae5800d9e",
+  "notes": "v0.51.0: SNMP Browser. Poll a device over SNMP v1/v2c (UDP 161) for the system group (description, uptime, name, contact, location), walk the interface table (name, status, speed), dump any OID subtree, or get a single OID. Native, no root."
 }
