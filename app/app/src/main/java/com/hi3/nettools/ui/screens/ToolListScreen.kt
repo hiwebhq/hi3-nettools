@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CloudOff
@@ -139,7 +140,7 @@ fun displayGroup(tool: Tool): String = when (tool.id) {
     "speedtest", "inetcheck", "outages", "iperf" -> "internet"
     "wol", "subnet", "dhcp", "reach" -> "utility"
     "assess" -> "analysis"
-    "ssh" -> "shell"
+    "ssh", "serial" -> "shell"
     else -> tool.category
 }
 
@@ -164,6 +165,7 @@ fun tileLabel(tool: Tool): String = when (tool.id) {
     "reach" -> "Reachability"
     "snmp" -> "SNMP"
     "iperf" -> "Throughput"
+    "serial" -> "Serial"
     else -> tool.name
 }
 
@@ -195,6 +197,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "iperf" -> Icons.Filled.SwapVert
     "assess" -> Icons.Filled.AutoAwesome
     "ssh" -> Icons.Filled.Terminal
+    "serial" -> Icons.Filled.Cable
     "services" -> Icons.Filled.DeviceHub
     "speedtest" -> Icons.Filled.Speed
     "inetcheck" -> Icons.Filled.NetworkCheck

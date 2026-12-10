@@ -70,6 +70,7 @@ import com.hi3.nettools.ui.screens.NetworkScreen
 import com.hi3.nettools.ui.screens.SettingsScreen
 import com.hi3.nettools.ui.screens.SpeedTestScreen
 import com.hi3.nettools.ui.screens.TerminalScreen
+import com.hi3.nettools.ui.screens.SerialScreen
 import com.hi3.nettools.ui.screens.ToolDetailScreen
 import com.hi3.nettools.ui.screens.ToolListScreen
 import com.hi3.nettools.ui.screens.WifiScreen
@@ -78,6 +79,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class Detail(val tool: Tool, val prefill: Map<String, String> = emptyMap()) : Screen
     data class Terminal(val host: String? = null) : Screen
+    data object Serial : Screen
     data class Speed(val tool: Tool) : Screen
     data object Wifi : Screen
     data object Capture : Screen
@@ -108,6 +110,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
     val open: (Tool, Map<String, String>) -> Unit = { tool, prefill ->
         vm.noteOpened(tool.id)
         screen = when {
+            tool.id == "serial" -> Screen.Serial
             tool.category == "shell" -> Screen.Terminal(prefill["host"])
             tool.id == "speedtest" -> Screen.Speed(tool)
             tool.id == "wifi" -> Screen.Wifi
@@ -201,6 +204,7 @@ fun NettoolsApp(vm: NettoolsViewModel) {
                 is Screen.Home -> ToolListScreen(vm, onOpen = { tool -> open(tool, emptyMap()) }, onOpenWith = openWith)
                 is Screen.Detail -> ToolDetailScreen(vm, s.tool, s.prefill, openWith)
                 is Screen.Terminal -> TerminalScreen(s.host)
+                is Screen.Serial -> SerialScreen()
                 is Screen.Speed -> SpeedTestScreen(vm, s.tool)
                 is Screen.Wifi -> WifiScreen()
                 is Screen.Capture -> CaptureScreen()

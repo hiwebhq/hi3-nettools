@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.53
+
+- ✅ Serial Console over USB-OTG (standalone, native), under Shell on the home grid. Consoles
+  into a switch, router, or other gear through a USB-to-serial adapter plugged into the phone,
+  with no network at all. It uses the usb-serial-for-android driver, so it covers the chips
+  real console cables use: FTDI, CP210x, CH34x, PL2303, and CDC-ACM. The connect form picks
+  the adapter and the line settings (baud, data bits, parity, stop bits, and line ending),
+  then an interactive terminal mirrors the SSH one, with control keys and a keyboard toggle.
+  This is the one tool that needs hardware to exercise fully: the terminal UI, adapter
+  detection, and the empty-state path are verified on an emulator, and the live serial link
+  is tested in the field with a cable. A Cisco-style console is usually 9600 8N1 with CR.
+
 ## Status: v0.52
 
 - ✅ Throughput test (standalone, native), under Internet on the home grid. Opens a TCP

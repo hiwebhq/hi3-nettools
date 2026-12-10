@@ -2563,7 +2563,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.52.0-native"
+        const val VERSION = "0.53.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2577,6 +2577,17 @@ class NativeEngine(private val context: Context) {
                     "Connects directly to the host, so it works in either engine mode " +
                     "and on an isolated network. Supports password and private-key auth. " +
                     "Line-oriented commands read cleanly; full-screen TUIs won't render.",
+                needsRoot = false, requires = emptyList(), missing = emptyList(),
+                params = emptyList(),
+            ),
+            Tool(
+                id = "serial", name = "Serial Console", category = "shell", danger = "active",
+                summary = "Console into a switch or router over a USB-to-serial adapter.",
+                doc = "A live serial console over USB-OTG, running on the device. Drives a " +
+                    "USB-to-serial adapter (FTDI, CP210x, CH34x, PL2303, or CDC-ACM), so it " +
+                    "works against a console cable with no network at all. Pick the adapter " +
+                    "and line settings (baud, framing, parity, line ending), then type at the " +
+                    "console. Line-oriented output reads cleanly; full-screen programs won't.",
                 needsRoot = false, requires = emptyList(), missing = emptyList(),
                 params = emptyList(),
             ),
