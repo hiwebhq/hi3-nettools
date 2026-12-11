@@ -37,6 +37,24 @@ data class SshProfile(
             passphrase = c.passphrase.orEmpty(),
         )
 
+        /** Serialize one profile (used for the remembered "last session"). */
+        fun toJsonString(p: SshProfile): String = p.toJson().toString()
+
+        /** Parse one profile; null if the string is blank or malformed. */
+        fun fromJsonString(s: String): SshProfile? = runCatching {
+            if (s.isBlank()) return null
+            val o = JSONObject(s)
+            SshProfile(
+                name = o.optString("name"),
+                host = o.optString("host"),
+                port = o.optInt("port", 22),
+                user = o.optString("user"),
+                authType = o.optString("authType", "password"),
+                secret = o.optString("secret"),
+                passphrase = o.optString("passphrase"),
+            ).takeIf { it.host.isNotBlank() }
+        }.getOrNull()
+
         fun listToJson(list: List<SshProfile>): String =
             JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
 

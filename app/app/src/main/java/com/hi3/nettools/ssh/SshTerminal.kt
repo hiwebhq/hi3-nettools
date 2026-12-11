@@ -26,7 +26,7 @@ import java.util.Properties
  * stripped and lone carriage returns dropped. Line-oriented work reads cleanly;
  * full-screen programs (vim, htop, less) drive a real cursor and won't render.
  */
-class SshTerminal {
+class SshTerminal : TermBackend {
 
     enum class State { Idle, Connecting, Connected, Closed, Error }
 
@@ -39,8 +39,8 @@ class SshTerminal {
         val passphrase: String?,
     )
 
-    val state = MutableStateFlow(State.Idle)
-    val output = MutableStateFlow("")
+    override val state = MutableStateFlow(State.Idle)
+    override val output = MutableStateFlow("")
 
     private var session: Session? = null
     private var channel: ChannelShell? = null
@@ -113,7 +113,7 @@ class SshTerminal {
     }
 
     /** Send literal text (a command line should include its own "\n"). */
-    fun send(text: String) {
+    override fun send(text: String) {
         val o = out ?: return
         scope.launch {
             runCatching { o.write(text.toByteArray(Charsets.UTF_8)); o.flush() }
@@ -121,14 +121,14 @@ class SshTerminal {
     }
 
     /** Send a raw control byte (Ctrl-C = 3, Tab = 9, Esc = 27, …). */
-    fun sendBytes(vararg bytes: Int) {
+    override fun sendBytes(vararg bytes: Int) {
         val o = out ?: return
         scope.launch {
             runCatching { o.write(ByteArray(bytes.size) { bytes[it].toByte() }); o.flush() }
         }
     }
 
-    fun disconnect() {
+    override fun disconnect() {
         if (state.value == State.Connected || state.value == State.Connecting) {
             append("\n· disconnected\n")
         }
@@ -136,7 +136,7 @@ class SshTerminal {
         cleanup()
     }
 
-    fun dispose() {
+    override fun dispose() {
         cleanup()
         scope.cancel()
     }

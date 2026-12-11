@@ -2749,7 +2749,7 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.56.0-native"
+        const val VERSION = "0.57.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
 
@@ -2758,11 +2758,15 @@ class NativeEngine(private val context: Context) {
         private val SHELL_TOOLS: List<Tool> = listOf(
             Tool(
                 id = "ssh", name = "SSH Terminal", category = "shell", danger = "active",
-                summary = "Open a live interactive shell to a host, straight from this device.",
-                doc = "A full interactive SSH session running on the device itself. " +
-                    "Connects directly to the host, so it works in either engine mode " +
-                    "and on an isolated network. Supports password and private-key auth. " +
-                    "Line-oriented commands read cleanly; full-screen TUIs won't render.",
+                summary = "Open a live shell to a host over SSH, or a shell on this device.",
+                doc = "A full interactive terminal running on the device itself. Connect to " +
+                    "a host over SSH (password or private-key auth), or open a local shell " +
+                    "on the phone with no host and no network at all, handy for quick " +
+                    "on-device checks like getprop, ip addr, or ping. Saved SSH sessions " +
+                    "are kept on this device and reconnect in one tap, and auto-open can " +
+                    "reconnect the last session on launch (toggle in Settings). Works in " +
+                    "either engine mode and on an isolated network. Line-oriented commands " +
+                    "read cleanly; full-screen TUIs won't render.",
                 needsRoot = false, requires = emptyList(), missing = emptyList(),
                 params = emptyList(),
             ),

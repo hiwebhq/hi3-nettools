@@ -20,8 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardHide
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -33,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,28 +58,74 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hi3.nettools.data.Prefs
+import com.hi3.nettools.ssh.LocalShell
 import com.hi3.nettools.ssh.SshProfile
 import com.hi3.nettools.ssh.SshTerminal
 
 /**
- * Interactive on-device SSH terminal. Shows a connect form until a session is up,
- * then a live console with a command input and a row of control keys.
+ * Interactive terminal. Shows a connect form (saved-session catalog, a remote SSH
+ * form, and a one-tap local shell) until a session is up, then a live console with
+ * a command input and a row of control keys. Drives either a remote [SshTerminal]
+ * or an on-device [LocalShell] through the shared console view.
  */
 @Composable
 fun TerminalScreen(initialHost: String? = null) {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+
+    // A local on-device shell, when the user opens one. While it is set we show its
+    // console; otherwise we are on the SSH path (connect form or a live SSH session).
+    var localShell by remember { mutableStateOf<LocalShell?>(null) }
+
+    val ls = localShell
+    if (ls != null) {
+        val lState by ls.state.collectAsState()
+        val lOutput by ls.output.collectAsState()
+        DisposableEffect(ls) { onDispose { ls.dispose() } }
+        TerminalView(
+            title = "local shell",
+            output = lOutput,
+            connected = lState == SshTerminal.State.Connected,
+            closed = lState == SshTerminal.State.Closed || lState == SshTerminal.State.Error,
+            onSend = { ls.send(it + "\n") },
+            onCtrl = { ls.sendBytes(it) },
+            onDisconnect = { ls.disconnect() },
+            onReset = { localShell = null },
+        )
+        return
+    }
+
     val term = remember { SshTerminal() }
     DisposableEffect(Unit) { onDispose { term.dispose() } }
 
     val state by term.state.collectAsState()
     val output by term.output.collectAsState()
 
+    // Auto-open the last session once per screen entry, when the toggle is on and we
+    // were not handed a specific host. One-shot, so landing back on the form after a
+    // disconnect does not instantly reconnect; the form and Settings both toggle it off.
+    var autoTried by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!autoTried && initialHost.isNullOrBlank() && prefs.sshAutoConnect) {
+            autoTried = true
+            prefs.lastSshSession?.let { term.connect(it.toConfig()) }
+        }
+    }
+
     when (state) {
         SshTerminal.State.Idle, SshTerminal.State.Error ->
-            ConnectForm(error = state == SshTerminal.State.Error, lastOutput = output,
-                initialHost = initialHost) {
-                term.connect(it)
-            }
+            ConnectForm(
+                error = state == SshTerminal.State.Error,
+                lastOutput = output,
+                initialHost = initialHost,
+                onConnect = { cfg ->
+                    prefs.lastSshSession = SshProfile.fromConfig("${cfg.user}@${cfg.host}", cfg)
+                    term.connect(cfg)
+                },
+                onLocalShell = { localShell = LocalShell(ctx.filesDir).also { it.start() } },
+            )
         else -> TerminalView(
+            title = "ssh",
             output = output,
             connected = state == SshTerminal.State.Connected,
             closed = state == SshTerminal.State.Closed,
@@ -94,10 +143,13 @@ private fun ConnectForm(
     lastOutput: String,
     initialHost: String? = null,
     onConnect: (SshTerminal.Config) -> Unit,
+    onLocalShell: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var profiles by remember { mutableStateOf(prefs.sshProfiles) }
+    var autoConnect by remember { mutableStateOf(prefs.sshAutoConnect) }
+    var filter by remember { mutableStateOf("") }
 
     var host by remember { mutableStateOf(initialHost.orEmpty()) }
     var port by remember { mutableStateOf("22") }
@@ -114,33 +166,83 @@ private fun ConnectForm(
         passphrase = if (!usePassword) passphrase else null,
     )
 
+    // Load a saved session into the form without connecting, so it can be edited.
+    fun load(prof: SshProfile) {
+        host = prof.host; port = prof.port.toString(); user = prof.user
+        usePassword = prof.authType == "password"
+        password = if (usePassword) prof.secret else ""
+        key = if (!usePassword) prof.secret else ""
+        passphrase = prof.passphrase
+    }
+
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("SSH Terminal", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text("Terminal", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            "Opens a live shell straight from this device. Works in either engine " +
-                "mode and on an isolated network.",
+            "Open a live shell straight from this device. Connect to a host over SSH, " +
+                "or open a shell on the phone itself. Works in either engine mode and on " +
+                "an isolated network.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Saved sessions: tap to connect, x to remove.
+        // Local shell on this device: a one-tap unprivileged shell, no host needed.
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+            onClick = onLocalShell,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Terminal, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Local shell on this device", fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("A shell on the phone itself. No host, no network needed.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        // Auto-open the last session on launch. Shown here so it can be switched off
+        // right where it takes effect; the same toggle lives in Settings.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Auto-open last session", fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text("Reconnect the last SSH session when this screen opens.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = autoConnect, onCheckedChange = {
+                autoConnect = it; prefs.sshAutoConnect = it
+            })
+        }
+
+        // Saved sessions catalog: tap a row to connect, pencil to load for editing,
+        // x to remove. A filter appears once the list grows past a handful.
         if (profiles.isNotEmpty()) {
-            Text("Saved sessions", fontSize = 13.sp,
+            Text("Saved sessions (${profiles.size})", fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            profiles.forEach { prof ->
+            if (profiles.size > 5) {
+                OutlinedTextField(
+                    value = filter, onValueChange = { filter = it },
+                    label = { Text("Filter saved sessions") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            val q = filter.trim().lowercase()
+            val shown = if (q.isEmpty()) profiles else profiles.filter {
+                it.name.lowercase().contains(q) || it.host.lowercase().contains(q) ||
+                    it.user.lowercase().contains(q)
+            }
+            shown.forEach { prof ->
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                    onClick = {
-                        host = prof.host; port = prof.port.toString(); user = prof.user
-                        usePassword = prof.authType == "password"
-                        password = if (usePassword) prof.secret else ""
-                        key = if (!usePassword) prof.secret else ""
-                        passphrase = prof.passphrase
-                        onConnect(prof.toConfig())
-                    },
+                    onClick = { load(prof); onConnect(prof.toConfig()) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -153,6 +255,10 @@ private fun ConnectForm(
                                 fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(onClick = { load(prof) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Load into form",
+                                tint = MaterialTheme.colorScheme.outline)
+                        }
                         IconButton(onClick = {
                             profiles = profiles.filterNot { it.name == prof.name }
                             prefs.sshProfiles = profiles
@@ -162,6 +268,10 @@ private fun ConnectForm(
                         }
                     }
                 }
+            }
+            if (shown.isEmpty()) {
+                Text("No saved session matches \"$filter\".", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.outline)
             }
         }
 
@@ -177,6 +287,8 @@ private fun ConnectForm(
             }
         }
 
+        Text("New SSH connection", fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = host, onValueChange = { host = it },
@@ -251,8 +363,9 @@ private fun ConnectForm(
         Text(
             "Saved sessions are stored on this device only, including the secret, so " +
                 "they reconnect in one tap. Host keys are accepted on first use; the " +
-                "fingerprint is printed when you connect. Line-oriented commands read " +
-                "cleanly; full-screen programs (vim, htop, less) won't render here.",
+                "fingerprint is printed when you connect. The local shell runs " +
+                "unprivileged with no root. Line-oriented commands read cleanly; " +
+                "full-screen programs (vim, htop, less) won't render here.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.outline,
         )
     }
@@ -260,6 +373,7 @@ private fun ConnectForm(
 
 @Composable
 private fun TerminalView(
+    title: String,
     output: String,
     connected: Boolean,
     closed: Boolean,
@@ -291,6 +405,8 @@ private fun TerminalView(
                 closed -> "○ closed"
                 else -> "… connecting"
             }
+            Text(title, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(label, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
                 color = if (connected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,

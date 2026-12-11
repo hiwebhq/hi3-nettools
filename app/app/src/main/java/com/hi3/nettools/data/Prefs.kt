@@ -12,6 +12,17 @@ class Prefs(context: Context) {
         get() = SshProfile.listFromJson(sp.getString("ssh_profiles", "") ?: "")
         set(v) = sp.edit().putString("ssh_profiles", SshProfile.listToJson(v)).apply()
 
+    /** When on, opening the SSH Terminal reconnects the last session automatically. */
+    var sshAutoConnect: Boolean
+        get() = sp.getBoolean("ssh_autoconnect", false)
+        set(v) = sp.edit().putBoolean("ssh_autoconnect", v).apply()
+
+    /** The last SSH session connected, so auto-connect can reopen it. */
+    var lastSshSession: SshProfile?
+        get() = SshProfile.fromJsonString(sp.getString("ssh_last", "") ?: "")
+        set(v) = sp.edit().putString("ssh_last",
+            if (v == null) "" else SshProfile.toJsonString(v)).apply()
+
     /** Saved per-tool parameter presets, kept on this device only. */
     var paramPresets: List<ParamPreset>
         get() = ParamPreset.listFromJson(sp.getString("param_presets", "") ?: "")

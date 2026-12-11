@@ -1,0 +1,131 @@
+package com.hi3.nettools.ssh
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * A shell running on the device itself, with no network and no engine. It spawns
+ * the system shell (/system/bin/sh) as an unprivileged process in the app's own
+ * sandbox, then bridges it to the terminal view the same way [SshTerminal] does.
+ *
+ * Handy on an isolated network for quick checks that need no target: `getprop`,
+ * `ip addr`, `cat /proc/net/route`, `ping -c 4 <host>`, `ps`, and the like. It
+ * runs with the app's permissions, so anything needing root will be refused by
+ * the OS, and there is no PTY, so there is no prompt and full-screen programs
+ * will not render. Typed commands are echoed back so the log stays readable.
+ */
+class LocalShell(private val workingDir: File? = null) : TermBackend {
+
+    override val state = MutableStateFlow(SshTerminal.State.Idle)
+    override val output = MutableStateFlow("")
+
+    private var process: Process? = null
+    private var stdin: OutputStream? = null
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val buffer = StringBuilder()
+
+    fun start() {
+        if (state.value == SshTerminal.State.Connecting ||
+            state.value == SshTerminal.State.Connected) return
+        buffer.setLength(0); output.value = ""
+        state.value = SshTerminal.State.Connecting
+        append("· starting local shell on this device\n")
+        scope.launch {
+            try {
+                // No -i: with no PTY an interactive shell only prints tty warnings and a
+                // second prompt. Reading commands from stdin plainly keeps the log clean;
+                // the typed-line echo below stands in for the missing prompt.
+                val pb = ProcessBuilder(SHELL)
+                    .redirectErrorStream(true)
+                workingDir?.let { if (it.isDirectory) pb.directory(it) }
+                val p = pb.start()
+                process = p
+                stdin = p.outputStream
+                state.value = SshTerminal.State.Connected
+                append("· running ${SHELL} as uid shell (unprivileged, no root)\n\n")
+                pump(p.inputStream)
+            } catch (e: Exception) {
+                append("\n! ${e.message ?: e.javaClass.simpleName}\n")
+                append("! could not start a local shell on this device\n")
+                state.value = SshTerminal.State.Error
+                cleanup()
+            }
+        }
+    }
+
+    private fun pump(input: InputStream) {
+        val buf = ByteArray(8192)
+        try {
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                append(String(buf, 0, n, Charsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            // process ended or stream closed; fall through to the closed notice
+        } finally {
+            if (state.value == SshTerminal.State.Connected) {
+                append("\n· shell exited\n")
+                state.value = SshTerminal.State.Closed
+            }
+            cleanup()
+        }
+    }
+
+    override fun send(text: String) {
+        val o = stdin ?: return
+        // No PTY means no echo, so mirror the typed line into the log first.
+        if (text.isNotEmpty()) append("$ ${text.trimEnd('\n')}\n")
+        scope.launch {
+            runCatching { o.write(text.toByteArray(Charsets.UTF_8)); o.flush() }
+        }
+    }
+
+    override fun sendBytes(vararg bytes: Int) {
+        // Ctrl-C and friends: with no PTY the shell will not map these to signals,
+        // but write them through anyway so a reading program can see them.
+        val o = stdin ?: return
+        scope.launch {
+            runCatching { o.write(ByteArray(bytes.size) { bytes[it].toByte() }); o.flush() }
+        }
+    }
+
+    override fun disconnect() {
+        if (state.value == SshTerminal.State.Connected ||
+            state.value == SshTerminal.State.Connecting) {
+            append("\n· shell stopped\n")
+        }
+        state.value = SshTerminal.State.Closed
+        cleanup()
+    }
+
+    override fun dispose() {
+        cleanup()
+        scope.cancel()
+    }
+
+    private fun cleanup() {
+        runCatching { stdin?.close() }
+        runCatching { process?.destroy() }
+        stdin = null; process = null
+    }
+
+    private fun append(raw: String) {
+        buffer.append(SshTerminal.sanitize(raw))
+        if (buffer.length > MAX_BUFFER) buffer.delete(0, buffer.length - KEEP_BUFFER)
+        output.value = buffer.toString()
+    }
+
+    companion object {
+        private const val SHELL = "/system/bin/sh"
+        private const val MAX_BUFFER = 140_000
+        private const val KEEP_BUFFER = 110_000
+    }
+}

@@ -34,17 +34,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.ui.NettoolsViewModel
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
     var url by remember { mutableStateOf(vm.baseUrl) }
     var apiKey by remember { mutableStateOf(vm.assessApiKey) }
+    var sshAutoConnect by remember { mutableStateOf(prefs.sshAutoConnect) }
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -93,6 +98,24 @@ fun SettingsScreen(vm: NettoolsViewModel, onDone: () -> Unit) {
                     onClick = { vm.setTheme(mode) },
                     label = { Text(label) },
                 )
+            }
+        }
+
+        // --- SSH terminal ---
+        SectionHeader("SSH terminal", "SSH terminal",
+            "When auto-open is on, the SSH Terminal reconnects your last session as soon " +
+                "as the screen opens, so you land straight in the shell. Turn it off here, " +
+                "or on the terminal's own form after you disconnect, to go back to the " +
+                "connect form and the saved-session list first.")
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (sshAutoConnect) "Auto-open last session" else "Show connect form first",
+                    Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                Switch(checked = sshAutoConnect, onCheckedChange = {
+                    sshAutoConnect = it; prefs.sshAutoConnect = it
+                })
             }
         }
 
