@@ -2,6 +2,8 @@ package com.hi3.nettools.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -35,6 +38,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -221,23 +225,31 @@ fun ToolDetailScreen(
 
             if (!tool.available) UnavailableBanner(tool, vm.standalone)
 
-            tool.params.forEach { p ->
-                val raw = values[p.name] ?: ""
-                // Show a field's error once it has a non-blank invalid value, or once
-                // the user has attempted a run (so required-empty fields light up then).
-                val err = Validate.error(p, raw).takeIf { raw.isNotBlank() || triedRun }
-                ParamField(p, raw, netSuggest, err) { values[p.name] = it }
-            }
+            // The outages tool gets a purpose-built input panel (time-window and
+            // count chips, a scope selector, and a searchable country picker) instead
+            // of the generic int/string fields. Everything below (result, console,
+            // export, drill handoff) is shared and unchanged.
+            if (tool.id == "outages") {
+                OutagesInputs(values)
+            } else {
+                tool.params.forEach { p ->
+                    val raw = values[p.name] ?: ""
+                    // Show a field's error once it has a non-blank invalid value, or once
+                    // the user has attempted a run (so required-empty fields light up then).
+                    val err = Validate.error(p, raw).takeIf { raw.isNotBlank() || triedRun }
+                    ParamField(p, raw, netSuggest, err) { values[p.name] = it }
+                }
 
-            if (tool.params.isNotEmpty()) {
-                PresetsBar(
-                    presets = vm.presetsFor(tool.id),
-                    onApply = { preset ->
-                        tool.params.forEach { values[it.name] = preset.values[it.name] ?: (it.default ?: "") }
-                    },
-                    onSave = { saveOpen = true },
-                    onDelete = { vm.deletePreset(tool.id, it.name) },
-                )
+                if (tool.params.isNotEmpty()) {
+                    PresetsBar(
+                        presets = vm.presetsFor(tool.id),
+                        onApply = { preset ->
+                            tool.params.forEach { values[it.name] = preset.values[it.name] ?: (it.default ?: "") }
+                        },
+                        onSave = { saveOpen = true },
+                        onDelete = { vm.deletePreset(tool.id, it.name) },
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically,
@@ -775,6 +787,172 @@ private fun ChoiceField(p: Param, value: String, onChange: (String) -> Unit) {
         if (p.help.isNotBlank())
             Text(p.help, color = MaterialTheme.colorScheme.outline, fontSize = 11.sp)
     }
+}
+
+// ---- outages input panel ------------------------------------------------------
+
+/** The ISO country name for a code, from the device locale, falling back to the code. */
+private fun countryName(code: String): String =
+    java.util.Locale("", code).displayCountry.ifBlank { code }
+
+/**
+ * Purpose-built inputs for the Internet Outages tool: the look-back window and
+ * result count as chips, the grouping as a segmented selector, and the country as
+ * a searchable picker rather than a raw ISO text box. Writes straight into the
+ * shared [values] map that the Run button reads.
+ */
+@Composable
+private fun OutagesInputs(values: MutableMap<String, String>) {
+    val hours = values["hours"] ?: "24"
+    val scope = values["scope"] ?: "country"
+    val country = (values["country"] ?: "").trim().uppercase()
+    val limit = values["limit"] ?: "15"
+
+    var pickCountry by remember { mutableStateOf(false) }
+    if (pickCountry) {
+        CountryPickerDialog(
+            selected = country,
+            onPick = { code -> values["country"] = code; pickCountry = false },
+            onClear = { values["country"] = ""; pickCountry = false },
+            onDismiss = { pickCountry = false },
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LabeledChips(
+            label = "Time window",
+            options = listOf("6h" to "6", "24h" to "24", "3 days" to "72", "7 days" to "168"),
+            selected = hours,
+            onSelect = { values["hours"] = it },
+        )
+        LabeledChips(
+            label = "Group by",
+            options = listOf("Countries" to "country", "Regions" to "region", "Networks" to "asn"),
+            selected = scope,
+            onSelect = { values["scope"] = it },
+        )
+        Column {
+            Text("Country", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            AssistChip(
+                onClick = { pickCountry = true },
+                label = {
+                    Text(
+                        if (country.isEmpty()) "Worldwide"
+                        else "${countryName(country)} ($country)",
+                        fontSize = 13.sp,
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Default.Public, contentDescription = null, Modifier.size(18.dp))
+                },
+                trailingIcon = {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, Modifier.size(18.dp))
+                },
+            )
+            Text(
+                if (country.isEmpty())
+                    "Worldwide, grouped by the choice above. Pick a country to drill into its regions."
+                else "Showing the most disrupted regions in ${countryName(country)}.",
+                color = MaterialTheme.colorScheme.outline, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        LabeledChips(
+            label = "Show",
+            options = listOf("10" to "10", "15" to "15", "25" to "25", "50" to "50"),
+            selected = limit,
+            onSelect = { values["limit"] = it },
+        )
+    }
+}
+
+/** A label over a horizontal row of single-select chips (label to stored value). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LabeledChips(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Column {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (lab, value) ->
+                FilterChip(
+                    selected = selected == value,
+                    onClick = { onSelect(value) },
+                    label = { Text(lab, fontSize = 13.sp) },
+                )
+            }
+        }
+    }
+}
+
+/** A searchable list of countries (name plus ISO code) for the outages drill. */
+@Composable
+private fun CountryPickerDialog(
+    selected: String,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var q by remember { mutableStateOf("") }
+    val all = remember {
+        java.util.Locale.getISOCountries()
+            .map { it to countryName(it) }
+            .filter { it.second.isNotBlank() && it.second != it.first }
+            .sortedBy { it.second }
+    }
+    val filtered = remember(q) {
+        val s = q.trim().lowercase()
+        if (s.isEmpty()) all
+        else all.filter { it.second.lowercase().contains(s) || it.first.lowercase().contains(s) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Choose a country", fontSize = 18.sp) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp)) {
+                OutlinedTextField(
+                    value = q, onValueChange = { q = it },
+                    label = { Text("Search") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Worldwide (clear)", fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().clickable { onClear() }.padding(vertical = 10.dp),
+                )
+                HorizontalDivider()
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(filtered, key = { it.first }) { (code, name) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(code) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text(code, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.outline)
+                            if (code == selected) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("✓", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                    }
+                }
+            }
+        },
+    )
 }
 
 @Composable

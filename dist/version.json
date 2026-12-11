@@ -1,7 +1,7 @@
 {
-  "versionCode": 61,
-  "versionName": "0.59.0",
+  "versionCode": 62,
+  "versionName": "0.60.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "d97f05729e86396f6b26a7bfcc0c0fae21517d912e4615d2296c36a0f82f6a11",
-  "notes": "Local shell: short $ prompt instead of the full directory path, so it no longer eats most of the line on a portrait screen."
+  "sha256": "b322e9c4c188627528b9ff2be50a2665c4d89e0ba16528d34b75f44e31a9d05d",
+  "notes": "Internet Outages: refined input panel. Time window and result count are now chips (6h / 24h / 3 days / 7 days), grouping is a Countries / Regions / Networks selector, and the country is a searchable picker instead of a raw ISO code box."
 }

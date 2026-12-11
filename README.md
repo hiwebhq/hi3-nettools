@@ -314,6 +314,15 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.60
+
+- ✅ Internet Outages inputs. The outages tool traded its generic int/string fields for a
+  purpose-built panel. The look-back window is a chip row (6h / 24h / 3 days / 7 days), the result
+  count is a chip row (10 / 15 / 25 / 50), the grouping is a Countries / Regions / Networks
+  selector, and the country drill is a searchable picker that shows real country names instead of
+  asking for a raw ISO code. The world-map and region-table results, the tap-to-drill handoff,
+  export, and help are all unchanged; only the inputs were refined.
+
 ## Status: v0.59
 
 - ✅ Local shell prompt. The on-device shell now uses a plain `$` prompt instead of the full
