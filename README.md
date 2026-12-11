@@ -329,6 +329,19 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.61
+
+- ✅ Help brought up to date. The in-app help system was already current: the Help index and
+  each tool's info popup render from the tool registry, so every module carries its own
+  description from one source. The hand-written docs had fallen behind, so the USER_GUIDE tool
+  list now covers every engine module it was missing (services, netwatch, wifi, http, tls,
+  whois, wol, speedtest, inetcheck, outages, assess, ssh), notes the DNS public-resolvers
+  propagation mode, and gains an Android section on standalone vs network mode and the
+  native-only field tools. The README tool suite lists the native tools it was missing (asn,
+  ripe, snmp, subnet, dhcp, reach, throughput, serial, assess), and the API doc example was
+  refreshed. Internet Outages also picked up its own icon on the home grid and help index
+  instead of the generic terminal fallback. All doc prose is dash-free.
+
 ## Status: v0.60
 
 - ✅ Internet Outages inputs. The outages tool traded its generic int/string fields for a
