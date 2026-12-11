@@ -314,6 +314,14 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.59
+
+- ✅ Local shell prompt. The on-device shell now uses a plain `$` prompt instead of the full
+  working-directory path, which on a phone in portrait had been taking up most of the line. The
+  shell still starts in the app's sandbox directory (writable, unprivileged); only the prompt is
+  shortened, via a small rc file pointed at by the shell's `ENV`, so even the first prompt is
+  short.
+
 ## Status: v0.58
 
 - ✅ Terminal polish. The connect form is tighter: the local shell is now a compact button on

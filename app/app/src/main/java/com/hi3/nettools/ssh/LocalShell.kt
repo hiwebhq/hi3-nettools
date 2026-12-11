@@ -46,6 +46,17 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
                 val pb = ProcessBuilder(SHELL, "-i")
                     .redirectErrorStream(true)
                 workingDir?.let { if (it.isDirectory) pb.directory(it) }
+                // The shell's default prompt is the full working-directory path, which
+                // eats most of a portrait line. mksh (Android's sh) resets PS1 at
+                // interactive startup, so an exported PS1 is ignored. Instead point its
+                // ENV at a tiny rc file that sets a plain "$ " prompt; mksh sources ENV
+                // before printing its first prompt, so even that first one is short.
+                val rc = workingDir?.let { runCatching {
+                    File(it, ".nettools_mkshrc").apply {
+                        writeText("PS1='$ '\nPS2='> '\n")
+                    }
+                }.getOrNull() }
+                if (rc != null) pb.environment()["ENV"] = rc.absolutePath
                 val p = pb.start()
                 process = p
                 stdin = p.outputStream
