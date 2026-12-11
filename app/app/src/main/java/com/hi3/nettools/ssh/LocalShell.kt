@@ -39,10 +39,11 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
         append("· starting local shell on this device\n")
         scope.launch {
             try {
-                // No -i: with no PTY an interactive shell only prints tty warnings and a
-                // second prompt. Reading commands from stdin plainly keeps the log clean;
-                // the typed-line echo below stands in for the missing prompt.
-                val pb = ProcessBuilder(SHELL)
+                // Run interactively (-i) so the shell prints its prompt straight away and
+                // again after each command, like a real terminal. With no PTY that costs
+                // two harmless startup warnings, which append() filters out; the prompt
+                // itself goes to stderr, so stderr is merged in to keep it visible.
+                val pb = ProcessBuilder(SHELL, "-i")
                     .redirectErrorStream(true)
                 workingDir?.let { if (it.isDirectory) pb.directory(it) }
                 val p = pb.start()
@@ -81,8 +82,10 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
 
     override fun send(text: String) {
         val o = stdin ?: return
-        // No PTY means no echo, so mirror the typed line into the log first.
-        if (text.isNotEmpty()) append("$ ${text.trimEnd('\n')}\n")
+        // No PTY means the shell can't echo keystrokes, so mirror the typed line. The
+        // shell's own prompt is already on the line ahead of it, so this reads like
+        // "<prompt> <command>" without adding a prompt marker of our own.
+        if (text.isNotEmpty()) append(text)
         scope.launch {
             runCatching { o.write(text.toByteArray(Charsets.UTF_8)); o.flush() }
         }
@@ -118,7 +121,16 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
     }
 
     private fun append(raw: String) {
-        buffer.append(SshTerminal.sanitize(raw))
+        var clean = SshTerminal.sanitize(raw)
+        // Drop the two cosmetic warnings an interactive shell prints when it has no
+        // controlling terminal. Only touch chunks that contain them, so ordinary
+        // output is never reflowed.
+        if (clean.contains("tty fd") || clean.contains("job control")) {
+            clean = clean.lineSequence().filterNot {
+                it.contains("can't find tty fd") || it.contains("won't have full job control")
+            }.joinToString("\n")
+        }
+        buffer.append(clean)
         if (buffer.length > MAX_BUFFER) buffer.delete(0, buffer.length - KEEP_BUFFER)
         output.value = buffer.toString()
     }

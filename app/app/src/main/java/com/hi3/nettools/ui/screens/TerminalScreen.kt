@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -176,56 +179,47 @@ private fun ConnectForm(
     }
 
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Terminal", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-        Text(
-            "Open a live shell straight from this device. Connect to a host over SSH, " +
-                "or open a shell on the phone itself. Works in either engine mode and on " +
-                "an isolated network.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        // Local shell on this device: a one-tap unprivileged shell, no host needed.
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-            onClick = onLocalShell,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Title with a compact local-shell action on the right, so the on-device shell
+        // is one tap without taking a whole card of its own.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Terminal", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onLocalShell,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 Icon(Icons.Filled.Terminal, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f)) {
-                    Text("Local shell on this device", fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Text("A shell on the phone itself. No host, no network needed.",
-                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Local shell", fontSize = 13.sp)
             }
         }
+        Text("Connect to a host over SSH, or open a shell on this device. The local " +
+            "shell needs no host or network.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        // Auto-open the last session on launch. Shown here so it can be switched off
-        // right where it takes effect; the same toggle lives in Settings.
+        // Auto-open the last session on launch. One compact line; the same toggle,
+        // with its explanation, lives in Settings.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Auto-open last session", fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Text("Reconnect the last SSH session when this screen opens.",
-                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text("Auto-open last session", fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             Switch(checked = autoConnect, onCheckedChange = {
                 autoConnect = it; prefs.sshAutoConnect = it
             })
         }
 
         // Saved sessions catalog: tap a row to connect, pencil to load for editing,
-        // x to remove. A filter appears once the list grows past a handful.
-        if (profiles.isNotEmpty()) {
-            Text("Saved sessions (${profiles.size})", fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // x to remove. A filter appears once the list grows past a handful. Always
+        // shown, with a hint when empty so it is clear how it fills up.
+        Text("Saved sessions (${profiles.size})", fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (profiles.isEmpty()) {
+            Text("None yet. Fill in a connection below and tap Save to keep it here for " +
+                "one-tap reconnect.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+        } else {
             if (profiles.size > 5) {
                 OutlinedTextField(
                     value = filter, onValueChange = { filter = it },

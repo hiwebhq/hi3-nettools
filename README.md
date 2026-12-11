@@ -314,6 +314,16 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.58
+
+- ✅ Terminal polish. The connect form is tighter: the local shell is now a compact button on
+  the title row rather than a full card, the auto-open toggle is a single line, and the stray
+  vertical space is gone. The saved-session catalog is always visible, showing "Saved sessions
+  (0)" with a short hint on how to add one when the list is empty, so it is clear where saved
+  sessions live. The local shell now runs interactively, so its prompt appears the moment it
+  opens rather than after the first Enter; the two cosmetic no-terminal warnings are filtered
+  out, and a typed command reads inline after the prompt like a normal shell.
+
 ## Status: v0.57
 
 - ✅ Terminal. The SSH Terminal now opens three ways. A **local shell on this device** spawns

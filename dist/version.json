@@ -1,7 +1,7 @@
 {
-  "versionCode": 59,
-  "versionName": "0.57.0",
+  "versionCode": 60,
+  "versionName": "0.58.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "7433722a99bf56495f773903e727a9fca7eceebd8ba8c16654bda0b391c771aa",
-  "notes": "Terminal: a local shell on the device itself (no host or network needed), auto-open your last SSH session on launch (toggle in Settings), and a tidier saved-session catalog with filter, load, and delete."
+  "sha256": "cc7d2112ac1fbd2ff1eeab326c8f7abc5291a3f408834357fc0ce4d608b4dccc",
+  "notes": "Terminal: tighter layout (local shell is now a button on the title row, less dead space), the saved-session catalog always shows with a hint when empty, and the local shell prints its prompt right away instead of after the first Enter."
 }
