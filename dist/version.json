@@ -1,7 +1,7 @@
 {
-  "versionCode": 65,
-  "versionName": "0.63.0",
+  "versionCode": 66,
+  "versionName": "0.64.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "888ea4cdde049c81fa5b6c19ba45fd3a7480d850ae2c57004e83463ffc6aa066",
-  "notes": "Terminal sessions are now persistent. The on-device local shell (and a live SSH session) keep running in the background when you leave the Terminal screen and reattach with full scrollback when you return, so a ping or job left running stays running. A session ends only when you tap Disconnect (or exit the app with the Power button); after a disconnect, returning shows the connect form."
+  "sha256": "a599a7ab54069dd5ccfab02e731a53d9a1bda55c84f91aa6dfec0a198cd7c4d7",
+  "notes": "New tool: Latency Watch (My Network, standalone). Ping a list of hosts or IPs over an extended period and chart latency over time, with per-host min/avg/max, packet loss, a live latency chart, and an average by hour of day that calls out the best and worst times to a destination. The run keeps going in the background (ongoing notification) when you leave the screen and reattaches on return; it stops only when you tap Stop. Results share out."
 }

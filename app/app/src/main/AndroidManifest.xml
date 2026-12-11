@@ -54,6 +54,16 @@
             </intent-filter>
         </service>
 
+        <!-- Latency Watch: keeps a long multi-host ping monitor running with the screen off. -->
+        <service
+            android:name=".latency.LatencyWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Extended latency monitoring for authorized network testing" />
+        </service>
+
         <!-- Serves the downloaded APK to the system installer via a content:// URI. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -55,6 +55,17 @@ class Prefs(context: Context) {
         get() = sp.getString("base_url", DEFAULT_URL) ?: DEFAULT_URL
         set(v) = sp.edit().putString("base_url", v.trim().trimEnd('/')).apply()
 
+    /** Last host/IP list used by Latency Watch, so a new run prefills them. */
+    var latencyTargets: List<String>
+        get() = (sp.getString("latency_targets", "") ?: "")
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("latency_targets", v.joinToString(",")).apply()
+
+    /** Last Latency Watch interval, in milliseconds. */
+    var latencyIntervalMs: Long
+        get() = sp.getLong("latency_interval_ms", 5000L)
+        set(v) = sp.edit().putLong("latency_interval_ms", v).apply()
+
     /** 0 = dark, 1 = light, 2 = stealth. */
     var theme: Int
         get() = sp.getInt("theme", 0)

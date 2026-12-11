@@ -105,6 +105,7 @@ navigation, the CLI, and the help system.
 - `inventory`: ARP scan into IP + MAC + vendor (OUI) + device-type + hostname asset list
 - `services`: find devices by what they advertise over mDNS/Bonjour and SSDP/UPnP (AirPlay, Chromecast, printers, NAS, routers), with a device-type guess
 - `netwatch`: watch a subnet over time and report each host that joins or leaves
+- `latencywatch`: ping a list of hosts over hours and chart latency over time, with min/avg/max, loss, and the best/worst time of day (app)
 - `wifi`: scan nearby Wi-Fi networks (SSID, signal, channel, security)
 - `portscan`: TCP/UDP port scan of a host or range (nmap)
 - `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
@@ -328,6 +329,22 @@ tool's `ToolSpec`):
 - Dashboard: the Help panel under each tool's header.
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
+
+## Status: v0.64
+
+- ✅ New tool: Latency Watch (My Network, standalone native). Give it a list of hosts or IPs
+  and an interval, then let it run for minutes or hours and watch latency over time. For each
+  host it tracks minimum, average, and maximum round-trip time, packet loss, a live latency
+  chart, and an average by hour of day that calls out the best and worst times to a destination,
+  which answers "when is this link quietest." The run keeps going in the background with an
+  ongoing notification (a specialUse foreground service, so no fixed daily cap), survives leaving
+  and returning to the screen, and stops only when you tap Stop. Targets and interval are
+  remembered for next time, and results share out as text/CSV. Verified on an emulator: a 2s
+  monitor of three hosts collected real round trips (min 3, avg 9, max 48 ms, 0% loss), kept
+  running across leaving and returning (7 to 24 samples, no restart), populated the by-hour
+  strip, and Stop ended it cleanly while keeping the data for review and share. A literal
+  multi-hour unattended run with the screen off is the one part that needs field confirmation;
+  for very long runs you may also need to exempt the app from battery optimization.
 
 ## Status: v0.63
 

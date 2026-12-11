@@ -81,7 +81,7 @@ class NativeEngine(private val context: Context) {
     /** Full catalog: native tools (available) + the on-device SSH terminal +
      *  engine-only tools (greyed). SSH is handled by its own interactive screen,
      *  not the streaming `run` path, so it lives outside the `tools` map. */
-    fun specs(): List<Tool> = tools.values.map { it.spec } + SHELL_TOOLS + ENGINE_ONLY
+    fun specs(): List<Tool> = tools.values.map { it.spec } + MONITOR_TOOLS + SHELL_TOOLS + ENGINE_ONLY
 
     fun capabilities(): Map<String, Boolean> = mapOf(
         "on-device" to true,
@@ -2749,9 +2749,29 @@ class NativeEngine(private val context: Context) {
     }
 
     companion object {
-        const val VERSION = "0.63.0-native"
+        const val VERSION = "0.64.0-native"
         private const val ASSESS_API_URL = "https://api.anthropic.com/v1/messages"
         private const val ASSESS_API_VERSION = "2026-10-21"
+
+        /** Latency Watch: a long-running, multi-host ping monitor. Its tile routes to
+         *  LatencyWatchScreen (a live dashboard with its own controls), not the
+         *  one-shot streaming console. Native and on-device. */
+        private val MONITOR_TOOLS: List<Tool> = listOf(
+            Tool(
+                id = "latencywatch", name = "Latency Watch", category = "lan", danger = "safe",
+                summary = "Ping a list of hosts over hours and chart latency over time.",
+                doc = "A long-running latency monitor. Give it a list of hosts or IPs and an " +
+                    "interval, then let it run for minutes or hours (even with the screen off, " +
+                    "via an ongoing notification). For each host it tracks the minimum, average, " +
+                    "and maximum round-trip time, packet loss, a live latency chart, and an " +
+                    "average by hour of day, so you can see the best and worst times to move " +
+                    "traffic to a destination. The run keeps going when you leave the screen and " +
+                    "reattaches when you return; it stops only when you tap Stop. Results export " +
+                    "to share. Fully on-device, no root.",
+                needsRoot = false, requires = emptyList(), missing = emptyList(),
+                params = emptyList(),
+            ),
+        )
 
         /** The interactive SSH terminal. Available on-device in any mode; its
          *  tile routes to TerminalScreen instead of the streaming console. */

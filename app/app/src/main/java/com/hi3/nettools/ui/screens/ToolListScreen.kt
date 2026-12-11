@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Fingerprint
@@ -134,7 +135,7 @@ private val ADVANCED_CATEGORIES = setOf("packet", "capture", "mitm", "exploit")
 fun displayGroup(tool: Tool): String = when (tool.id) {
     "netinfo", "ping", "discover", "portscan", "traceroute",
     "inventory", "services", "netwatch", "wifi",
-    "snmp" -> "lan"
+    "snmp", "latencywatch" -> "lan"
     "dns", "whois", "email", "asn", "ripe" -> "domains"
     "http", "tls", "fingerprint", "vulnscan" -> "web"
     "speedtest", "inetcheck", "outages", "iperf" -> "internet"
@@ -203,6 +204,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "inetcheck" -> Icons.Filled.NetworkCheck
     "outages" -> Icons.Filled.CloudOff
     "netwatch" -> Icons.Filled.Visibility
+    "latencywatch" -> Icons.Filled.Timeline
     "wifi" -> Icons.Filled.Wifi
     "forge" -> Icons.Filled.Construction
     "capture" -> Icons.Filled.Download

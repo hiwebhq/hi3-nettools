@@ -211,8 +211,10 @@ engine modes, switched in Settings:
   the Python engine: `subnet` (offline CIDR calculator), `dhcp` (read the active
   Wi-Fi lease), `reach` (host:port reachability matrix), `iperf` (TCP throughput
   test), `snmp` (SNMP v1/v2c browser), `asn` (ASN/BGP lookup), `ripe` (RIS
-  looking glass), `email` (SPF/DMARC/MX posture), and `serial` (a USB-OTG serial
-  console into a switch or router). The `ssh` tool opens a full interactive
+  looking glass), `email` (SPF/DMARC/MX posture), `serial` (a USB-OTG serial
+  console into a switch or router), and `latencywatch` (a long-running latency
+  monitor over a list of hosts, with a per-hour-of-day read, that keeps running
+  in the background). The `ssh` tool opens a full interactive
   terminal on the device, including a local shell on the phone itself, and saves
   sessions for one-tap reconnect.
 - **Network engine** drives the full Python engine over its REST + WebSocket API,
