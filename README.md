@@ -314,6 +314,18 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.57
+
+- ✅ Terminal. The SSH Terminal now opens three ways. A **local shell on this device** spawns
+  the system shell unprivileged inside the app sandbox, so quick on-device checks (getprop, ip
+  addr, ping, ps) run with no host and no network at all, handy on an isolated subnet. **Auto-open
+  last session** reconnects your last SSH session the moment the screen opens; it fires once per
+  entry, so a disconnect lands you back on the form, and the toggle lives both on the form and in a
+  new SSH terminal section of Settings. The **saved-session catalog** gained a count, a filter once
+  the list grows past a few, and a per-row load-into-form and delete, alongside the existing
+  tap-to-connect. One shared console view now drives either the remote SSH session or the local
+  shell.
+
 ## Status: v0.56
 
 - ✅ Header controls. A red Power button sits on the top app bar, just left of a three-dot
