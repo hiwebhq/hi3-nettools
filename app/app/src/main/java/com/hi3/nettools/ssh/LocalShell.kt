@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import android.os.Process as AndroidProcess
 
 /**
  * A shell running on the device itself, with no network and no engine. It spawns
@@ -103,12 +104,96 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
     }
 
     override fun sendBytes(vararg bytes: Int) {
-        // Ctrl-C and friends: with no PTY the shell will not map these to signals,
-        // but write them through anyway so a reading program can see them.
-        val o = stdin ?: return
-        scope.launch {
-            runCatching { o.write(ByteArray(bytes.size) { bytes[it].toByte() }); o.flush() }
+        // There is no PTY, so the kernel line discipline that turns ^C into SIGINT and
+        // ^D into EOF does not exist here: a raw 3 or 4 byte would just sit unread in the
+        // foreground program's stdin (why a continuous ping could not be stopped). Handle
+        // the two that carry signal/EOF meaning ourselves; pass the rest through literally.
+        when {
+            bytes.size == 1 && bytes[0] == CTRL_C -> interrupt()
+            bytes.size == 1 && bytes[0] == CTRL_D -> endOfFile()
+            else -> {
+                val o = stdin ?: return
+                scope.launch {
+                    runCatching { o.write(ByteArray(bytes.size) { bytes[it].toByte() }); o.flush() }
+                }
+            }
         }
+    }
+
+    /** Ctrl-C: SIGINT the shell's foreground child (e.g. a running ping), the way a
+     *  terminal would, while sparing the shell itself so the session stays alive. */
+    private fun interrupt() {
+        append("^C\n")
+        val kids = shellPid()?.let { descendants(it) }.orEmpty()
+        if (kids.isEmpty()) {
+            // Nothing is running; nudge the shell to print a fresh prompt, like ^C at an
+            // empty prompt on a real terminal.
+            val o = stdin ?: return
+            scope.launch { runCatching { o.write('\n'.code); o.flush() } }
+            return
+        }
+        // Signal children before their parents so a child dies before its wrapper shell
+        // can react; the shell we started (the root) is never in this list.
+        scope.launch {
+            for (pid in kids.asReversed()) runCatching { AndroidProcess.sendSignal(pid, SIGINT) }
+        }
+    }
+
+    /** Ctrl-D: end-of-file. At an idle prompt this exits the shell, as a terminal does;
+     *  while a program is reading input, forward a literal EOT so that program sees it. */
+    private fun endOfFile() {
+        val kids = shellPid()?.let { descendants(it) }.orEmpty()
+        if (kids.isNotEmpty()) {
+            val o = stdin ?: return
+            scope.launch { runCatching { o.write(CTRL_D); o.flush() } }
+            return
+        }
+        append("^D\n")
+        // Closing stdin sends real EOF to the shell, which then exits; the output pump
+        // sees the stream end and reports the shell closed.
+        runCatching { stdin?.close() }
+    }
+
+    /** The pid of the shell process we started, or null if it is not running.
+     *  Android's java.lang.Process does not expose pid(), so read the implementation's
+     *  private `pid` field (java.lang.ProcessImpl on current Android). */
+    private fun shellPid(): Int? {
+        val p = process ?: return null
+        var cls: Class<*>? = p.javaClass
+        while (cls != null) {
+            val field = runCatching { cls!!.getDeclaredField("pid") }.getOrNull()
+            if (field != null) {
+                return runCatching { field.isAccessible = true; field.getInt(p) }.getOrNull()
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    /** Every descendant pid of [root] (the shell), found by walking /proc. Children of
+     *  our shell share the app's uid, so they are visible to us even under hidepid. */
+    private fun descendants(root: Int): List<Int> {
+        val childrenOf = HashMap<Int, MutableList<Int>>()
+        File("/proc").listFiles { f -> f.isDirectory && f.name.all(Char::isDigit) }
+            ?.forEach { d ->
+                val pid = d.name.toIntOrNull() ?: return@forEach
+                val stat = runCatching { File(d, "stat").readText() }.getOrNull() ?: return@forEach
+                // Format: "pid (comm) state ppid ...". comm may hold spaces or ')', so read
+                // the fields after the final ')': [0]=state, [1]=ppid.
+                val close = stat.lastIndexOf(')')
+                if (close < 0) return@forEach
+                val fields = stat.substring(close + 1).trim().split(Regex("\\s+"))
+                val ppid = fields.getOrNull(1)?.toIntOrNull() ?: return@forEach
+                childrenOf.getOrPut(ppid) { mutableListOf() }.add(pid)
+            }
+        val out = mutableListOf<Int>()
+        val stack = ArrayDeque<Int>().apply { childrenOf[root]?.let { addAll(it) } }
+        while (stack.isNotEmpty()) {
+            val p = stack.removeLast()
+            out.add(p)
+            childrenOf[p]?.let { stack.addAll(it) }
+        }
+        return out
     }
 
     override fun disconnect() {
@@ -150,5 +235,8 @@ class LocalShell(private val workingDir: File? = null) : TermBackend {
         private const val SHELL = "/system/bin/sh"
         private const val MAX_BUFFER = 140_000
         private const val KEEP_BUFFER = 110_000
+        private const val CTRL_C = 3
+        private const val CTRL_D = 4
+        private const val SIGINT = 2
     }
 }

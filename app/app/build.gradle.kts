@@ -12,8 +12,8 @@ android {
         applicationId = "com.hi3.nettools"
         minSdk = 26          // Android 8.0 — adaptive icons + modern APIs
         targetSdk = 35
-        versionCode = 63
-        versionName = "0.61.0"
+        versionCode = 64
+        versionName = "0.62.0"
     }
 
     buildTypes {

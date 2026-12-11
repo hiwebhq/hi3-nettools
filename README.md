@@ -329,6 +329,20 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.62
+
+- ✅ Terminal control keys. Ctrl-C and Ctrl-D now work in the on-device local shell. The local
+  shell runs over plain pipes with no PTY, so the kernel line discipline that turns a typed ^C
+  into a SIGINT does not exist: a raw control byte just sat unread in the running program's
+  input, which is why a continuous ping could not be stopped. Ctrl-C now sends a real SIGINT to
+  the shell's foreground child (the ping, found by walking /proc for the shell's descendants),
+  which stops it and returns to the prompt while leaving the shell itself alive; at an idle
+  prompt it just redraws the prompt. Ctrl-D forwards an end-of-file: at an idle prompt it exits
+  the shell, as a terminal does. The SSH side already allocated a PTY, so its control keys
+  reached the remote signal handling and were unaffected. Verified on an emulator: a continuous
+  ping was interrupted by Ctrl-C (it printed its statistics and returned to the prompt), and
+  Ctrl-D exited the shell.
+
 ## Status: v0.61
 
 - ✅ Help brought up to date. The in-app help system was already current: the Help index and
