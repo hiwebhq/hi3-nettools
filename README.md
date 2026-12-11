@@ -329,6 +329,19 @@ tool's `ToolSpec`):
 - CLI: `nettools help <module>`, or `nettools help` for the index.
 - API: each tool in `GET /api/tools` carries a `doc` field.
 
+## Status: v0.63
+
+- ✅ Persistent terminal sessions. The on-device local shell, and a live SSH session, now keep
+  running in the background when you leave the Terminal screen, and reattach with full scrollback
+  when you come back. A ping or a long job left running stays running. Before, the screen owned
+  the backend and tore it down the moment you navigated away, so the session (and anything it was
+  running) died. The backends are now held at the process level instead, and a session ends only
+  when you tap Disconnect, or when you exit the app with the Power button. After a disconnect,
+  returning to the screen shows the connect form rather than a stale console. Verified on an
+  emulator: a continuous ping started in the local shell kept climbing across leaving and
+  returning (seq 5 to 42, no restart, scrollback intact), Disconnect stopped it, and a later
+  return showed the connect form.
+
 ## Status: v0.62
 
 - ✅ Terminal control keys. Ctrl-C and Ctrl-D now work in the on-device local shell. The local

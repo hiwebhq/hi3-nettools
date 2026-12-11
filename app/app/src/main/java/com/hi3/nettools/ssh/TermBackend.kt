@@ -23,4 +23,8 @@ interface TermBackend {
 
     /** Release everything; the object is done after this. */
     fun dispose()
+
+    /** True while the session is connecting or connected, i.e. worth reattaching to. */
+    fun isLive(): Boolean =
+        state.value == SshTerminal.State.Connecting || state.value == SshTerminal.State.Connected
 }

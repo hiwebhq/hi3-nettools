@@ -41,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +63,7 @@ import com.hi3.nettools.data.Prefs
 import com.hi3.nettools.ssh.LocalShell
 import com.hi3.nettools.ssh.SshProfile
 import com.hi3.nettools.ssh.SshTerminal
+import com.hi3.nettools.ssh.TerminalHost
 
 /**
  * Interactive terminal. Shows a connect form (saved-session catalog, a remote SSH
@@ -78,13 +78,17 @@ fun TerminalScreen(initialHost: String? = null) {
 
     // A local on-device shell, when the user opens one. While it is set we show its
     // console; otherwise we are on the SSH path (connect form or a live SSH session).
-    var localShell by remember { mutableStateOf<LocalShell?>(null) }
+    // It is owned by TerminalHost, not this composable, so it keeps running in the
+    // background when you leave the screen and reattaches on return; it ends only on
+    // an explicit disconnect. On entry we reattach to one left running, if any.
+    var localShell by remember { mutableStateOf(TerminalHost.liveLocal()) }
 
     val ls = localShell
     if (ls != null) {
         val lState by ls.state.collectAsState()
         val lOutput by ls.output.collectAsState()
-        DisposableEffect(ls) { onDispose { ls.dispose() } }
+        // Deliberately no dispose-on-leave: the shell (and any job it is running, such
+        // as a ping) stays alive in the background until the user disconnects.
         TerminalView(
             title = "local shell",
             output = lOutput,
@@ -93,13 +97,17 @@ fun TerminalScreen(initialHost: String? = null) {
             onSend = { ls.send(it + "\n") },
             onCtrl = { ls.sendBytes(it) },
             onDisconnect = { ls.disconnect() },
-            onReset = { localShell = null },
+            onReset = { TerminalHost.clearLocal(); localShell = null },
         )
         return
     }
 
-    val term = remember { SshTerminal() }
-    DisposableEffect(Unit) { onDispose { term.dispose() } }
+    // The SSH backend is likewise held by TerminalHost, so a live session survives
+    // leaving and returning to the screen. On a fresh entry, a backend that is not
+    // live (idle, or closed by an earlier disconnect) is reset to the connect form.
+    val term = remember {
+        TerminalHost.ssh().also { if (!it.isLive()) it.state.value = SshTerminal.State.Idle }
+    }
 
     val state by term.state.collectAsState()
     val output by term.output.collectAsState()
@@ -125,7 +133,7 @@ fun TerminalScreen(initialHost: String? = null) {
                     prefs.lastSshSession = SshProfile.fromConfig("${cfg.user}@${cfg.host}", cfg)
                     term.connect(cfg)
                 },
-                onLocalShell = { localShell = LocalShell(ctx.filesDir).also { it.start() } },
+                onLocalShell = { localShell = TerminalHost.startLocal(ctx.filesDir) },
             )
         else -> TerminalView(
             title = "ssh",

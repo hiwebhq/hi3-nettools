@@ -1,7 +1,7 @@
 {
-  "versionCode": 64,
-  "versionName": "0.62.0",
+  "versionCode": 65,
+  "versionName": "0.63.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "ebae836bf76fb57f24903c841efbe46d8a7db0bd555e04677829174b342488b4",
-  "notes": "SSH terminal: Ctrl-C and Ctrl-D now work in the on-device local shell. With no PTY, a raw control byte was inert, so a running command like a continuous ping could not be stopped. Ctrl-C now sends a real SIGINT to the shell's foreground child (sparing the shell), and Ctrl-D sends EOF to exit an idle shell."
+  "sha256": "888ea4cdde049c81fa5b6c19ba45fd3a7480d850ae2c57004e83463ffc6aa066",
+  "notes": "Terminal sessions are now persistent. The on-device local shell (and a live SSH session) keep running in the background when you leave the Terminal screen and reattach with full scrollback when you return, so a ping or job left running stays running. A session ends only when you tap Disconnect (or exit the app with the Power button); after a disconnect, returning shows the connect form."
 }
