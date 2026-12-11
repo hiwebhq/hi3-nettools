@@ -110,9 +110,21 @@ navigation, the CLI, and the help system.
 - `whois`: registration/ownership for a domain or IP (TCP 43, follows referrals)
 - `wol`: wake a host with a Wake-on-LAN magic packet
 - `email`: a domain's mail-security posture from its MX, SPF, and DMARC records
+- `asn`: origin ASN, AS name, BGP prefix, country and registry for an IP or domain (app)
+- `ripe`: BGP routing from RIPE's RIS route collectors, prefix, origin, AS paths (app)
+- `snmp`: SNMP v1/v2c browser: system group, interface table, walk, or single get (app)
 - `speedtest`: measure internet latency, download, and upload (Cloudflare endpoints)
 - `inetcheck`: connectivity, public IP, ISP/ASN, and latency to major resolvers
 - `outages`: recent internet outages worldwide, by country, region, or network (IODA)
+
+**Utilities & field tools** (safe; native to the Android app)
+- `subnet`: offline IPv4 CIDR calculator (range, mask, wildcard, binary, split)
+- `dhcp`: read the device's active Wi-Fi DHCP lease (server, IP, gateway, DNS, time)
+- `reach`: test a list of `host:port` targets at once with per-row connect times
+- `throughput`: TCP throughput test (up or down) to any plain TCP listener, on a gauge
+
+**AI** (safe; needs an Anthropic API key)
+- `assess`: hands scan findings to Claude for a plain-English risk read
 
 **Mapping & fingerprinting** (active)
 - `fingerprint`: OS + service/version detection (nmap `-O -sV`)
@@ -133,8 +145,11 @@ navigation, the CLI, and the help system.
 
 **Shell** (active, authorized targets only)
 - `ssh`: log into a host and work over SSH. The Android app opens a live
-  interactive terminal straight from the device (password or private-key auth);
-  the engine and CLI run a single command and stream its output.
+  interactive terminal straight from the device (password or private-key auth),
+  plus a local shell on the phone itself, and saves sessions for one-tap
+  reconnect; the engine and CLI run a single command and stream its output.
+- `serial`: a USB-OTG serial console into a switch or router (app; FTDI, CP210x,
+  CH34x, PL2303, CDC-ACM adapters), with no network at all
 
 **System**
 - `settings`: view/change engine settings, including the update channel

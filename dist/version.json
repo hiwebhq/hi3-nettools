@@ -1,7 +1,7 @@
 {
-  "versionCode": 62,
-  "versionName": "0.60.0",
+  "versionCode": 63,
+  "versionName": "0.61.0",
   "apk": "https://raw.githubusercontent.com/hiwebhq/hi3-nettools/main/dist/hi3-nettools.apk",
-  "sha256": "b322e9c4c188627528b9ff2be50a2665c4d89e0ba16528d34b75f44e31a9d05d",
-  "notes": "Internet Outages: refined input panel. Time window and result count are now chips (6h / 24h / 3 days / 7 days), grouping is a Countries / Regions / Networks selector, and the country is a searchable picker instead of a raw ISO code box."
+  "sha256": "0fa4d5530047f9c2a22777ee49cae3396aa833c2ddd7b7affee3f6c9276350c1",
+  "notes": "Help audit: documented every current tool in USER_GUIDE and the README tool suite, refreshed the API doc example, and gave Internet Outages its own icon on the home grid and help index."
 }

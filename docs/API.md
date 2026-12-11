@@ -35,12 +35,16 @@ Which external engines are installed on the host.
 ```
 
 ### `GET /api/tools`
+The `version` is the engine's own version, and each tool's `category` comes from
+the registry (`lan`, `domains`, `web`, `internet`, `utility`, `analysis`,
+`shell`, `packet`, `capture`, `mitm`, `exploit`, `system`).
+
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.60.0",
   "tools": [
     {
-      "id": "ping", "name": "Ping", "category": "discovery", "danger": "safe",
+      "id": "ping", "name": "Ping", "category": "lan", "danger": "safe",
       "summary": "...", "doc": "long-form help (the help system)",
       "needs_root": false, "requires": ["ping"],
       "missing": [], "params": [ { "name": "target", "type": "string", ... } ]
@@ -53,7 +57,7 @@ Which external engines are installed on the host.
 `nettools help <module>`.
 
 The System modules (`settings`, `version`, `update`) are ordinary tools on this
-API — start them with `POST /api/jobs` like any other and stream their output.
+API. Start them with `POST /api/jobs` like any other and stream their output.
 
 ### `POST /api/jobs`
 Start a job. Body:
@@ -66,7 +70,7 @@ Response: `{ "job_id": "a1b2c3d4e5f6" }` (or `404 {"error": "..."}`).
 List recent jobs: `[{ "id", "tool_id", "state", "events": <count> }]`.
 
 ### `GET /api/jobs/{id}`
-Full job including its recorded events — use this to poll or replay.
+Full job including its recorded events; use this to poll or replay.
 
 ### `POST /api/jobs/{id}/cancel`
 `{ "cancelled": true|false }`. Cancelling a long-running tool (`mitm`,

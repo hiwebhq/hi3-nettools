@@ -201,6 +201,7 @@ fun toolIcon(id: String): ImageVector = when (id) {
     "services" -> Icons.Filled.DeviceHub
     "speedtest" -> Icons.Filled.Speed
     "inetcheck" -> Icons.Filled.NetworkCheck
+    "outages" -> Icons.Filled.CloudOff
     "netwatch" -> Icons.Filled.Visibility
     "wifi" -> Icons.Filled.Wifi
     "forge" -> Icons.Filled.Construction
